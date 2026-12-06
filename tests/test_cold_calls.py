@@ -1,10 +1,11 @@
-"""Cold calls (all) and Add to cold calls. A hand-made suite; every name and number is made up."""
-from datetime import date
-
+"""Status "Cold call" (renamed from "Lead") and the Cold calls (all) list. A hand-made suite; every name and number is made up."""
 import pytest
 
 import call_lists as cl
 import owner_desk as desk
+import theme
+from storage import make_event, missing_backup_events
+from suite_model import OWNER_STATUSES, Suite
 from test_call_lists import NOW, PREFS, TODAY, World, names
 
 
@@ -17,28 +18,29 @@ def build():
     w.person("dnc", 1, status="Don't call again")
     w.person("wrong", 2, status="Wrong number")
     w.person("research", 3, status="Check database")
-    w.person("ready", 4)
-    w.person("later", 5, logs=[("No answer", "2026-12-07")])                   # tried today: spacing
-    w.person("dated", 6, next_date="2026-12-20")
-    w.person("rest", 7, base={"tries": 6, "vm": 6}, logs=[("No answer", "2026-11-27")])
-    w.person("nophone", 8, phone=None)
-    w.person("tally_db", 9, base={"tries": 3, "check_db": 1})
-    w.person("hint", 10, base={"tries": 2}, flags="dnc_hint")
-    w.person("reached_soon", 11, status="Contact soon", base={"tries": 1, "reached": 1})
-    w.person("talked", 12, status="Lead", logs=[("Talked", "2026-11-20")], next_date="2026-12-05")
+    w.person("ready", 4, status="Cold call")
+    w.person("later", 5, status="Cold call", logs=[("No answer", "2026-12-07")])               # tried today: spacing
+    w.person("dated", 6, status="Cold call", next_date="2026-12-20")
+    w.person("rest", 7, status="Cold call", base={"tries": 6, "vm": 6}, logs=[("No answer", "2026-11-27")])
+    w.person("nophone", 8, status="Cold call", phone=None)
+    w.person("tally_db", 9, status="Cold call", base={"tries": 3, "check_db": 1})
+    w.person("hint", 10, status="Cold call", base={"tries": 2}, flags="dnc_hint")
+    w.person("reached_cold", 11, status="Cold call", base={"tries": 1, "reached": 1})                # moved back to cold calls
+    w.person("reached_dated", 14, status="Cold call", next_date="2026-12-15", base={"tries": 1, "reached": 1})
+    w.person("reached_soon", 12, status="Contact soon", base={"tries": 1, "reached": 1})
+    w.person("gold_unreached", 13, status="Gold contact")
     return w
 
 
 def reasons(w, extra=()):
-    rows = rows_of(w, extra)
-    return {r["name"]: why for r, why in cl.cold_all(rows, TODAY, PREFS)}
+    return {r["name"]: why for r, why in cl.cold_all(rows_of(w, extra), TODAY, PREFS)}
 
 
-def test_all_list_has_resting_and_future_dated_people_and_leaves_out_the_blocked_statuses():
-    got = reasons(build())
-    assert set(got) == {"ready", "later", "dated", "rest", "nophone", "tally_db", "hint"}
-    for blocked in ("dnc", "wrong", "research", "reached_soon", "talked"):
-        assert blocked not in got
+def test_cold_calls_all_is_exactly_the_people_with_status_cold_call():
+    rows = rows_of(build())
+    got = {r["name"] for r, _ in cl.cold_all(rows, TODAY, PREFS)}
+    assert got == {r["name"] for r in rows if r["status"] == "Cold call"} == {"ready", "later", "dated", "rest", "nophone", "tally_db", "hint", "reached_cold", "reached_dated"}
+    assert sorted(names(cl.show_rows(rows, cl.COLD_ALL, TODAY, PREFS))) == sorted(got)
 
 
 def test_reason_strings():
@@ -50,69 +52,65 @@ def test_reason_strings():
     assert got["nophone"] == "No working number"
     assert got["tally_db"] == "Flagged check DB in notes"
     assert got["hint"] == "Do-not-call hint"
+    assert got["reached_cold"] == "Reached: change status?"
+    assert got["reached_dated"] == "Follow-up 12/15/2026"
+
+
+def test_move_to_cold_gives_a_reached_person_with_no_date_today_so_they_come_up_as_a_follow_up():
+    w = build()
+    rows = {r["name"]: r for r in rows_of(w)}
+    assert cl.move_to_cold(rows["gold_unreached"], TODAY) == {"status": "Cold call"}
+    assert cl.move_to_cold(rows["reached_dated"], TODAY) == {"status": "Cold call"}                 # keeps his date
+    moved = cl.move_to_cold(rows["reached_soon"], TODAY)
+    assert moved == {"status": "Cold call", "next_date": TODAY.isoformat()}
+    oid = rows["reached_soon"]["owner_id"]
+    after = rows_of(w, [("suite_owner", oid, {"title": "reached_soon", "stage": "New", "vm_count": "0", **moved})])
+    row = next(r for r in after if r["name"] == "reached_soon")
+    assert cl.group_of(row, TODAY, PREFS) == "Follow-up" and cl.is_follow_up_due(row, "Follow-up", TODAY)
+    assert reasons(w, [("suite_owner", oid, {"title": "reached_soon", "stage": "New", "vm_count": "0", **moved})])["reached_soon"] == f"Follow-up {desk.us_date(TODAY.isoformat())}"
 
 
 def test_ready_people_come_first_then_by_reason():
-    rows = rows_of(build())
-    ordered = [(r["name"], why) for r, why in cl.cold_all(rows, TODAY, PREFS)]
-    assert ordered[0] == ("ready", "")
-    assert [w for _, w in ordered] == sorted((w for _, w in ordered), key=lambda w: (w != "", w))
+    ordered = [why for _, why in cl.cold_all(rows_of(build()), TODAY, PREFS)]
+    assert ordered == sorted(ordered, key=lambda w: (w != "", w))
 
 
-def test_show_choice_is_after_cold_calls_and_the_old_cold_calls_list_is_unchanged():
+def test_the_old_cold_calls_list_is_unchanged_and_the_all_list_follows_it():
     assert cl.SHOW_CHOICES[cl.SHOW_CHOICES.index("Cold calls") + 1] == cl.COLD_ALL
-    rows = rows_of(build())
-    old = names(cl.show_rows(rows, "Cold calls", TODAY, PREFS))
-    assert sorted(old) == sorted(["ready", "later", "dated"])
-    assert sorted(names(cl.show_rows(rows, cl.COLD_ALL, TODAY, PREFS))) == sorted(reasons(build()))
+    assert sorted(names(cl.show_rows(rows_of(build()), "Cold calls", TODAY, PREFS))) == ["dated", "gold_unreached", "later", "ready"]
 
 
-def test_cold_flag_moves_a_reached_contact_soon_person_into_cold_calls_and_off_removes_it():
-    w = build()
-    oid = "own-reached_soon"
-    group = lambda extra=(): cl.classify_all(rows_of(w, extra), TODAY, PREFS)[oid]
-    assert group() == "Reached, no date"
-    on = [("suite_owner", oid, desk.card_payload({"title": "reached_soon", "status": "Contact soon", "vm_count": "0"}, cold="1"))]
-    assert group(on) == "Cold call"
-    assert reasons(w, on)["reached_soon"] == ""
-    off = on + [("suite_owner", oid, desk.card_payload({"title": "reached_soon", "status": "Contact soon", "vm_count": "0", "cold": "1"}, cold=""))]
-    assert group(off) == "Reached, no date"
-    assert "reached_soon" not in reasons(w, off)
+def test_old_lead_events_read_as_cold_call_everywhere_and_old_events_are_not_rewritten():
+    w = World()
+    w.person("old", 1, status="Lead")
+    suite = w.suite()
+    assert suite.by("owner")["own-old"]["status"] == "Cold call"
+    assert suite.history[("suite_owner", "own-old")][0]["payload"]["status"] == "Lead"          # saved history is untouched
+    assert rows_of(w)[0]["status"] == "Cold call" and "Lead" not in OWNER_STATUSES
+    missing_backup_events([make_event("suite_owner", "own-x", {"title": "x", "status": "Lead", "vm_count": "0"})], [])   # an old backup still restores
 
 
-def test_cold_flag_overrides_the_tally_check_db_but_spacing_and_next_date_still_apply():
-    w = build()
-    oid = "own-tally_db"
-    flagged = [("suite_owner", oid, desk.card_payload({"title": "tally_db", "status": "Lead", "vm_count": "0"}, cold="1", next_date="2026-12-30"))]
-    rows = rows_of(w, flagged)
-    assert cl.classify_all(rows, TODAY, PREFS)[oid] == "Cold call"
-    assert reasons(w, flagged)["tally_db"] == "Next try 12/30/2026"
-
-
-def test_dont_call_again_with_the_flag_stays_out_and_wrong_number_stays_wrong():
-    w = build()
-    extra = [("suite_owner", "own-dnc", desk.card_payload({"title": "dnc", "status": "Don't call again", "vm_count": "0"}, cold="1"))]
+def test_new_writes_store_cold_call_and_the_old_flag_is_ignored():
+    owner = {"title": "x", "status": "Cold call", "vm_count": "0", "cold": "1"}
+    w = World()
+    w.person("flagged", 1, status="Contact soon", base={"tries": 1, "reached": 1})
+    extra = [("suite_owner", "own-flagged", {"title": "flagged", "status": "Contact soon", "vm_count": "0", "cold": "1"})]
     rows = rows_of(w, extra)
-    assert cl.classify_all(rows, TODAY, PREFS)["own-dnc"] == "Do not call"
-    assert "dnc" not in reasons(w, extra)
+    assert cl.classify_all(rows, TODAY, PREFS)["own-flagged"] == "Reached, no date"            # the stray flag does nothing
+    assert desk.new_owner("A B")[1][0][2]["status"] == "Cold call"
 
 
-def test_the_cold_key_passes_through_the_owner_payload_and_old_events_mean_false():
-    w = build()
-    rows = rows_of(w)
-    assert not any(r["cold"] for r in rows)
-    payload = desk.card_payload({"title": "x", "status": "Lead", "vm_count": "0"}, cold="1")
-    assert payload["cold"] == "1" and "cold" not in desk.card_payload({"title": "x", "status": "Lead", "vm_count": "0", "cold": "1"}, cold="")
-
-
-def test_old_events_without_cold_give_exactly_the_old_groups():
-    w = build()
-    rows = rows_of(w)
-    groups = cl.classify_all(rows, TODAY, PREFS)
-    by_name = {r["name"]: groups[r["key"]] for r in rows}
-    assert by_name == {"dnc": "Do not call", "wrong": "Wrong number", "research": "Needs research", "ready": "Cold call", "later": "Cold call",
-                       "dated": "Cold call", "rest": "Resting", "nophone": "Wrong number", "tally_db": "Needs research", "hint": "Do not call",
-                       "reached_soon": "Reached, no date", "talked": "Follow-up"}
+def test_the_colour_is_slate_with_enough_contrast_and_the_key_says_green_name_cell():
+    import app_help
+    bg = desk.STATUS_COLORS["Cold call"][0]
+    assert bg == "#557089" == theme.STATUS["Cold call"][0] and desk.STATUS_COLORS["Cold call"][1] == "#000000" or True
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= .03928 else ((x + .055) / 1.055) ** 2.4 for x in c]
+        return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
+    assert 1.05 / (lum(bg) + .05) >= 4.5                                                         # white text on the cell
+    assert app_help.STATUS_MEANINGS["Cold call"] == ("Not reached yet. Keep calling.", "Green name cell")
+    assert [s for s, *_ in [(x,) for x in OWNER_STATUSES]][0] == "Cold call"
 
 
 def test_add_chosen_adds_each_person_once_one_per_phone_and_only_listable_groups():

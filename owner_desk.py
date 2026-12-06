@@ -363,7 +363,7 @@ def _owner_card_from_lead(target, payload):
     site = sites[0] if sites else {}
     person = next((p for p in site.get("people", []) or [] if p.get("name")), {})
     title = (person.get("name") or site.get("operator") or site.get("station") or target).title()
-    card = {"title": title, "status": "Lead", "stage": "New", "vm_count": "0", "source": "Saved lead", "prospect": target}
+    card = {"title": title, "status": "Cold call", "stage": "New", "vm_count": "0", "source": "Saved lead", "prospect": target}
     for key, value in (("company", (site.get("operator") or "").title()), ("station", (site.get("station") or "").title()),
                        ("address", ", ".join(x.title() for x in (site.get("address", ""), site.get("city", "")) if x)),
                        ("stations", f"{len(sites)} stations" if len(sites) > 1 else "")):
@@ -619,7 +619,7 @@ def new_phone(owner_id, number, kind="", note="", source=""):
     return ("suite_phone", f"{owner_id}:{new_id('ph-')}", payload)
 
 
-def new_owner(title, company="", station="", address="", phone="", status="Lead"):
+def new_owner(title, company="", station="", address="", phone="", status="Cold call"):
     if not title.strip():
         raise ValueError("Enter the owner's name.")
     if status not in OWNER_STATUSES:
@@ -957,7 +957,7 @@ def _row(suite, today, owner, stations, info, baseline):
         working = [p for p in owner["phones"] if p.get("state") != "Wrong"]
         row.update(name=owner.get("title", ""), role=owner.get("role", ""), status=owner.get("status", ""),
                    email=owner.get("email", ""), address=_mailing(owner, first),
-                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""), next_words=current_next_words(suite, owner), cold=owner.get("cold") == "1",
+                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""), next_words=current_next_words(suite, owner),
                    vm_count=owner.get("vm_count", "0"), stage=owner.get("stage", ""), source=owner.get("source", ""),
                    assigned=owner.get("assigned", ""),
                    phone=pretty(working[0]["number"]) if working else "",
@@ -966,7 +966,7 @@ def _row(suite, today, owner, stations, info, baseline):
         log = owner["log"]
     else:
         row.update(name="No owner yet · " + (first.get("station") or first.get("street") or f"Station #{first['pid']}"),
-                   role="", status="", email="", address="", next_date="", next_step="", next_words="", cold=False, vm_count="", stage="", source="",
+                   role="", status="", email="", address="", next_date="", next_step="", next_words="", vm_count="", stage="", source="",
                    assigned="", phone="", phone2="", other_phones="")
         log, owner = [], {}
     for key, source in _STATION_FIELDS:

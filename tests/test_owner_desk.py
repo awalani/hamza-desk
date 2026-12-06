@@ -38,7 +38,7 @@ def test_new_owner_and_phones_round_trip():
     oid, saves = basic()
     suite, _ = suite_from(saves)
     owner = desk.owners_from(suite)[oid]
-    assert owner["title"] == "Sam Okafor" and owner["status"] == "Lead" and owner["vm_count"] == "0"
+    assert owner["title"] == "Sam Okafor" and owner["status"] == "Cold call" and owner["vm_count"] == "0"
     assert [p["number"] for p in owner["phones"]] == ["(713) 555-0142", "281-555-0177"]
     assert desk.best_phone(owner) == "(713) 555-0142"
     with pytest.raises(ValueError):
@@ -70,7 +70,7 @@ def test_wrong_number_marks_the_number_and_sinks_it():
     events += [make_event(*s) for s in more]
     owner = desk.owners_from(Suite(events, {}))[oid]
     assert [(p["number"], p["state"]) for p in owner["phones"]] == [("281-555-0177", "Works"), ("(713) 555-0142", "Wrong")]
-    assert owner["status"] == "Lead"  # another working number remains, so the owner is not written off
+    assert owner["status"] == "Cold call"  # another working number remains, so the owner is not written off
     assert desk.best_phone(owner) == "281-555-0177"
 
 
@@ -84,9 +84,9 @@ def test_only_working_number_wrong_marks_owner_wrong():
 
 def test_today_buckets_skip_inactive_and_order_by_date():
     saves = []
-    for name, status, day in [("A", "Lead", "2026-12-04"), ("B", "Gold contact", "2026-12-05"), ("C", "Lead", "2026-12-05"),
-                              ("D", "Lead", "2026-12-09"), ("E", "Don't call again", "2026-12-05"), ("F", "Lead", "2026-12-30"),
-                              ("G", "Lead", "")]:
+    for name, status, day in [("A", "Cold call", "2026-12-04"), ("B", "Gold contact", "2026-12-05"), ("C", "Cold call", "2026-12-05"),
+                              ("D", "Cold call", "2026-12-09"), ("E", "Don't call again", "2026-12-05"), ("F", "Cold call", "2026-12-30"),
+                              ("G", "Cold call", "")]:
         oid, s = desk.new_owner(name, status=status)
         card = dict(s[0][2], next_date=day) if day else s[0][2]
         saves.append(("suite_owner", oid, card))

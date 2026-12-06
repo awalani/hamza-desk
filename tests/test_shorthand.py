@@ -244,3 +244,9 @@ def test_summary_line():
     assert r("emailed").summary == "Email noted"
     assert r("met").summary.startswith("Met in person")
     assert r("check db").summary == "Note only · Check database"
+
+
+@pytest.mark.parametrize("text", ["cold call", "cold", "left vm, cold call him"])
+def test_cold_call_words_set_the_status(text):
+    assert r(text).status == "Cold call"
+    assert r("gold, cold call").status == "Gold contact"          # the other status words win, "cold" is the weakest

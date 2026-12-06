@@ -349,7 +349,7 @@ def card(d, row, shown):
         if oid:
             current = row["status"] if row["status"] in OWNER_STATUSES else OWNER_STATUSES[0]
             new = change.selectbox("Status", OWNER_STATUSES, index=OWNER_STATUSES.index(current), key=f"desk-status-{row['key']}",
-                                   label_visibility="collapsed", format_func=lambda s: "Lead (cold call)" if s == "Lead" else s)
+                                   label_visibility="collapsed")
             if new != current:
                 save_all(d.write_many, [("suite_owner", oid, desk.card_payload(owner, status=new))], f"{row['name']} is now {new}.")
     stations = ", ".join(x for x in (row["station_label"], row["street"], row["city"]) if x)
@@ -369,16 +369,13 @@ def card(d, row, shown):
 
 
 def cold_action(d, row):
-    """Add to / Remove from cold calls: one owner event with only the flag changed. Never for Don't call again."""
+    """Move to cold calls: one tap sets the status to Cold call (one owner event). Not for Don't call again or for people already there."""
     owner = row["owner"]
-    if row["status"] == "Don't call again":
+    if row["status"] in ("Cold call", "Don't call again"):
         return
-    if row.get("cold"):
-        if st.button("Remove from cold calls", key=f"cold-off-{row['key']}", type="tertiary"):
-            save_all(d.write_many, [("suite_owner", owner["id"], desk.card_payload(owner, cold=""))], f"{row['name']} is out of the cold calls.")
-    elif d.groups[row["key"]] != "Cold call" or d.cold_reasons.get(row["key"]):
-        if st.button("Add to cold calls", key=f"cold-on-{row['key']}", type="tertiary"):
-            save_all(d.write_many, [("suite_owner", owner["id"], desk.card_payload(owner, cold="1"))], f"{row['name']} is on the cold calls.")
+    if st.button("Move to cold calls", key=f"cold-on-{row['key']}", type="tertiary"):
+        save_all(d.write_many, [("suite_owner", owner["id"], desk.card_payload(owner, **cl.move_to_cold(row, d.today)))], f"{row['name']} is now Cold call.",
+                 after=lambda: st.session_state.pop(f"desk-status-{row['key']}", None))      # the status picker must show the new value
 
 
 def tries_block(d, row, result):

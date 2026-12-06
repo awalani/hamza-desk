@@ -23,7 +23,7 @@ STEPS = (
 
 # The colour key (owner request 2026-12-06: "where is the legend"). Each status, what it means, and the Excel colour it came from.
 STATUS_MEANINGS = {
-    "Lead": ("Not reached yet. Keep calling: these are your cold calls.", "Green name cell"),
+    "Cold call": ("Not reached yet. Keep calling.", "Green name cell"),
     "Gold contact": ("Your best people: interested or very helpful.", "Gold cell or gold note"),
     "Contact soon": ("Good talk. Call back soon.", "Green note"),
     "Might be institutional": ("Maybe a big company or fund, not one owner.", "Yellow name cell"),

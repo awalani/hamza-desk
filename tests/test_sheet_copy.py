@@ -45,7 +45,7 @@ def test_tabs_have_one_row_per_station_person_and_note_and_agree_with_the_desk()
     assert len(people[1]) == 3
     assert all(len(r["values"]) == len(h) for h, rows in tabs.values() for r in rows)
     ann = next(r for r in people[1] if r["values"][0] == "Ann Example")
-    assert ann["status"] == "Lead" and ann["values"][4] == "1" and ann["values"][6] == "(713) 555-0142" and ann["values"][13] == 2
+    assert ann["status"] == "Cold call" and ann["values"][4] == "1" and ann["values"][6] == "(713) 555-0142" and ann["values"][13] == 2
     assert ann["late"] is False or ann["late"] is True      # a value, not a crash
     assert [r["values"][3] for r in notes[1]] == ["Talked", "Left VM", "Nothing"]  # newest first; the undone note is not copied
     assert notes[1][2]["values"][4] == "Text" and notes[1][0]["values"][6] == "12/09/2026"
@@ -136,7 +136,7 @@ def test_write_sheet_copy_makes_three_tabs_with_header_colour_freeze_and_protect
     assert len(protected) == 3 and all(p["warningOnly"] for p in protected)
     painted = next(r["updateCells"] for r in book.requests if "updateCells" in r and r["updateCells"]["range"]["sheetId"] == sid)["rows"]
     ann_colour = painted[0]["values"][0]["userEnteredFormat"]["backgroundColor"]       # the first cell: the strong status colour
-    assert round(ann_colour["green"] * 255) == int(COLORS["Lead"][3:5], 16)
+    assert round(ann_colour["green"] * 255) == int(COLORS["Cold call"][3:5], 16)
     assert painted[0]["values"][1]["userEnteredFormat"]["backgroundColor"] != ann_colour  # the rest of the row: a light wash
     assert store.sheet.attempts == 0                                                       # Activity was not written
 

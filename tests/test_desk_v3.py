@@ -547,7 +547,7 @@ def test_clear_filters_puts_the_tries_boxes_back_to_0_and_99(app):
 
 def test_clear_filters_link_resets_everything(app):
     app.session_state["desk_show"] = "All"
-    app.session_state["desk_f_status"] = ["Lead"]
+    app.session_state["desk_f_status"] = ["Cold call"]
     app.session_state["desk_f_has_email"] = True      # nobody has an email: the list is empty
     app.run()
     assert list_names(app) == [] and any(c.value.startswith("Filtered:") for c in app.caption)
@@ -564,7 +564,7 @@ def test_filters_combine_with_search_and_show(app):
     app.session_state["desk_f_status"] = ["Gold contact"]
     app.run()
     assert [n for n in list_names(app)] == ["Ann Test"]
-    app.session_state["desk_show"] = "Lead"             # Show still narrows: Ann is not a Lead any more
+    app.session_state["desk_show"] = "Cold call"        # Show still narrows: Ann is not a Cold call any more
     app.run()
     assert list_names(app) == []
 
@@ -622,25 +622,27 @@ def test_the_table_offers_the_excel_download_with_his_file_name(app):
     assert len(app.get("download_button")) == 1
 
 
-def test_cold_calls_all_shows_its_count_and_a_ready_cold_call_has_no_add_button(app):
+def test_cold_calls_all_shows_its_count_and_a_cold_call_has_no_move_button(app):
     app.run()
     show = next(s for s in app.selectbox if s.label == "Show")
     assert any(o.startswith("Cold calls (all) · ") for o in show.options)
     app.session_state["desk_open"] = app.ids["Ann Test"]
     app.run()
     assert not app.exception, app.exception
-    assert not any(b.label == "Add to cold calls" for b in app.button)         # Ann is a ready cold call already
+    assert not any(b.label == "Move to cold calls" for b in app.button)         # Ann is a cold call already
 
 
-def test_add_to_cold_calls_writes_one_owner_event_with_only_the_flag(app):
+def test_move_to_cold_calls_writes_one_owner_event_that_sets_the_status(app):
     ann = app.ids["Ann Test"]
     change_owner(app, "Ann Test", status="Contact soon")
-    LocalStore(app.path).append_many([make_event("suite_baseline", f"base-{ann}", {"owner": ann, "tries": "1", "reached": "1"})])
     app.session_state["desk_open"] = ann
     app.run()
     assert not app.exception, app.exception
     before = len(events(app, "suite_owner"))
-    next(b for b in app.button if b.label == "Add to cold calls").click()
+    next(b for b in app.button if b.label == "Move to cold calls").click()
     app.run()
     owners = events(app, "suite_owner")
-    assert len(owners) == before + 1 and owners[-1]["payload"].get("cold") == "1" and owners[-1]["payload"]["status"] == "Contact soon"
+    assert len(owners) == before + 1 and owners[-1]["payload"]["status"] == "Cold call" and owners[-1]["target"] == ann
+    app.session_state["desk_open"] = ann
+    app.run()
+    assert not any(b.label == "Move to cold calls" for b in app.button)         # already a cold call: no button

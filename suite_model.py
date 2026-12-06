@@ -50,7 +50,9 @@ FIELDS = {
     "suite_daylist": ("owners size built_at"),
     "suite_listprefs": ("daily tries_cap rest_days spacing_days order"),
 }
-OWNER_STATUSES = ("Lead", "Gold contact", "Contact soon", "Might be institutional", "Check database",
+# "Lead" was renamed "Cold call" (owner decision 2026-12-06). Old saved events still say "Lead"; they are accepted and read as "Cold call".
+LEGACY_STATUSES = {"Lead": "Cold call"}
+OWNER_STATUSES = ("Cold call", "Gold contact", "Contact soon", "Might be institutional", "Check database",
                   "Wrong number", "Don't call again")
 CALL_OUTCOMES = ("Left VM", "Talked", "Nothing", "No answer", "Wrong number", "Reached wrong person", "Note only", "VM full", "No voicemail")
 LOG_CHANNELS = ("", "Call", "Meeting", "Email", "Text")
@@ -110,7 +112,7 @@ def validate_suite(kind, payload):
         "suite_check": {"status": ("Open", "Done")},
         "suite_pref": {"channel": CHANNELS},
         "suite_sync": {"status": ("Synced", "Cleared")},
-        "suite_owner": {"status": OWNER_STATUSES, "stage": ("", *OWNER_STAGES)},
+        "suite_owner": {"status": (*OWNER_STATUSES, *LEGACY_STATUSES), "stage": ("", *OWNER_STAGES)},
         "suite_phone": {"state": PHONE_STATES},
         "suite_owner_log": {"outcome": CALL_OUTCOMES, "stage": ("", *OWNER_STAGES), "channel": LOG_CHANNELS, "void": ("", "1")},
         "suite_listprefs": {"order": LIST_ORDERS},
@@ -201,8 +203,10 @@ class Suite:
             if kind in FIELDS:
                 target = event["target"]
                 self.history.setdefault((kind, target), []).append(event)
-                self.records[kind][target] = event["payload"]
                 payload = event["payload"]
+                if kind == "suite_owner" and payload.get("status") in LEGACY_STATUSES:
+                    payload = {**payload, "status": LEGACY_STATUSES[payload["status"]]}      # read once, here: every screen sees "Cold call"
+                self.records[kind][target] = payload
                 if payload.get("prospect") and payload.get("prospect_label"):
                     self.prospect_labels[payload["prospect"]] = (payload["prospect_label"], payload.get("prospect_state", ""))
 

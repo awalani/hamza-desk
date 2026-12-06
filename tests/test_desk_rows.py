@@ -124,7 +124,7 @@ def test_one_owner_one_station_row_fields():
     assert row["station"] == "Exxon One" and row["street"] == "1 Main St" and row["zip"] == "77001"
     assert row["pids"] == ["1"] and row["pid"] == "#1" and row["station_label"] == "Exxon One" and row["station_count"] == 1
     assert row["phone"] == "(713) 555-0101" and row["phone2"] == "" and row["email"] == "ann@example.test"
-    assert row["status"] == "Lead" and row["role"] == ""
+    assert row["status"] == "Cold call" and row["role"] == ""
 
 
 def test_one_owner_two_stations_is_one_row_with_plus_one():
@@ -216,7 +216,7 @@ def test_undo_voids_the_note_and_restores_the_card_and_phone():
     undo = desk.undo_saves(saves, before)
     final = build(base + saves + undo)
     back = desk.owners_from(final)[oid]
-    assert back["status"] == "Lead" and back["phones"][0]["state"] == "Works" and back["log"] == []
+    assert back["status"] == "Cold call" and back["phones"][0]["state"] == "Works" and back["log"] == []
     kinds = sorted({k for k, _, _ in undo})
     assert kinds == ["suite_owner", "suite_owner_log", "suite_phone"]
     voided = [p for k, _, p in undo if k == "suite_owner_log"][0]

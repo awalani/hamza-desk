@@ -44,6 +44,7 @@ STATUS_PATTERNS = (  # (status, regex): checked in this order, the first that ma
     ("Might be institutional", r"\binstitutional\b"),
     ("Contact soon", r"\bcontact\s+soon\b"),
     ("Gold contact", r"\bgold(?:\s+contact)?\b"),
+    ("Cold call", r"\bcold(?:\s+calls?)?\b"),
 )
 NOT_INTERESTED = r"\bnot\s+interested\b"
 
@@ -88,6 +89,7 @@ STATUS_EXAMPLES = {
     "Might be institutional": ("institutional",),
     "Contact soon": ("contact soon",),
     "Gold contact": ("gold",),
+    "Cold call": ("cold call", "cold"),
 }
 DATE_EXAMPLES = {      # pattern name -> (example, what it means)
     "today": ("today", "today"), "tomorrow": ("tomorrow", "tomorrow"), "weekday": ("fri", "the next Friday"),

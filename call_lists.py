@@ -72,8 +72,6 @@ def group_of(row, today, prefs):
         return "Do not call"
     if row["status"] == "Wrong number" or not working_numbers(row):
         return "Wrong number"
-    if row.get("cold"):        # he put this person on the cold calls himself: spacing and next_date still apply
-        return "Cold call"
     if row["status"] == "Check database" or info.get("check_db"):
         return "Needs research"
     if info["reached"]:
@@ -96,6 +94,15 @@ def cold_call_ready(row, today, prefs):
     return last is None or (today - last).days >= max(prefs["spacing_days"], 1)
 
 
+def move_to_cold(row, today):
+    """What "Move to cold calls" changes. Someone already reached never counts as a cold call again (his rule), so if they have no next date
+    they also get today's date: they come up today as a follow-up instead of sitting in "Reached, no date"."""
+    changes = {"status": "Cold call"}
+    if row["tries"]["reached"] and not row["next_date"]:
+        changes["next_date"] = today.isoformat()
+    return changes
+
+
 def cold_reason(row, group, today, prefs):
     """Why a person in "Cold calls (all)" is not on today's list: '' when they are ready to dial today."""
     if group == "Cold call":
@@ -108,6 +115,10 @@ def cold_reason(row, group, today, prefs):
         if last:
             days.append(last + timedelta(days=max(prefs["spacing_days"], 1)))
         return f"Next try {desk.us_date(max(days).isoformat())}"
+    if group == "Follow-up":
+        return f"Follow-up {desk.us_date(row['next_date'])}"
+    if group == "Reached, no date":
+        return "Reached: change status?"
     if group == "Resting":
         return "Resting"
     if group == "Needs research":
@@ -118,15 +129,13 @@ def cold_reason(row, group, today, prefs):
 
 
 def cold_all(rows, today, prefs, bands=None, groups=None):
-    """[(row, reason)]: everyone never reached whose status is not Check database / Wrong number / Don't call again, plus anyone he flagged
-    "cold". Never Don't call again. Ready people first, then by reason, then in call order."""
+    """[(row, reason)]: exactly the people whose status is Cold call (the one colour), nobody else. Ready people first, then by reason,
+    then in call order."""
     bands = bands or {}
     groups = groups or classify_all(rows, today, prefs)
     out = []
     for r in rows:
-        if not r["owner_id"] or r["status"] == "Don't call again":
-            continue
-        if not (r.get("cold") or (not r["tries"]["reached"] and r["status"] not in ("Check database", "Wrong number"))):
+        if not r["owner_id"] or r["status"] != "Cold call":
             continue
         out.append((r, cold_reason(r, groups[r["key"]], today, prefs)))
     out.sort(key=lambda it: (it[1] != "", it[1], _order_key(it[0], prefs["order"], bands)))

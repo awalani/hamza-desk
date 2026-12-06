@@ -10,7 +10,7 @@ def test_every_painted_status_is_in_the_key_once_in_menu_order():
     names = [s for _, s, _, _ in app_help.color_key_rows()]
     assert set(names) == set(desk.STATUS_COLORS) == set(theme.STATUS)
     assert len(names) == len(set(names))
-    assert names[0] == "Lead"
+    assert names[0] == "Cold call"
 
 
 def test_key_colours_are_the_colours_the_desk_paints():

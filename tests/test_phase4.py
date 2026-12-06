@@ -138,7 +138,7 @@ def test_deals_list_and_card_show_the_fold_outs_and_stage_change_is_a_new_versio
 # ---------------------------------------------------------------- the look
 def test_status_colours_are_the_blueprint_ones_and_keep_their_names():
     import owner_desk as desk
-    assert desk.STATUS_COLORS["Lead"][0] == "#1F9D55" and desk.STATUS_COLORS["Gold contact"][0] == "#E0A100"
+    assert desk.STATUS_COLORS["Cold call"][0] == "#557089" and desk.STATUS_COLORS["Gold contact"][0] == "#E0A100"
     assert set(desk.STATUS_COLORS) == set(desk.STATUS_TINTS) == set(theme.STATUS)
 
 

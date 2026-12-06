@@ -25,16 +25,16 @@ GREEN, RED, YELLOW, PURPLE, GOLD, DARKRED, BLUE = "FF00B050", "FFFF0000", "FFFFF
 CASES = {
     "Contact Only":      (RED, [], "Wrong number", "Wrong number"),                          # contact colour only: kept
     "Note Only":         (None, [GREEN], "Contact soon", "Contact soon"),                    # note colour only
-    "Both Disagree":     (GREEN, [GREEN], "Contact soon", "Lead"),                           # notes colour wins over the contact's
+    "Both Disagree":     (GREEN, [GREEN], "Contact soon", "Cold call"),                           # notes colour wins over the contact's
     "Wrong But Check":   (RED, [RED], "Check database", "Wrong number"),                     # the 40-person case
-    "Lead But Gold":     (GREEN, [GOLD], "Gold contact", "Lead"),
+    "Lead But Gold":     (GREEN, [GOLD], "Gold contact", "Cold call"),
     "Newest Note Wins":  (YELLOW, [GOLD, GREEN], "Contact soon", "Might be institutional"),
     "Purple In Note":    (GREEN, [GREEN, PURPLE, GOLD], "Don't call again", "Don't call again"),   # purple anywhere beats a newer note
     "Purple In Contact": (PURPLE, [GREEN], "Don't call again", "Don't call again"),
-    "Off Key Contact":   (DARKRED, [], "Lead", "Lead"),                                      # a colour in neither legend sets nothing
-    "Off Key Note":      (BLUE, [], "Lead", "Lead"),
+    "Off Key Contact":   (DARKRED, [], "Cold call", "Cold call"),                                      # a colour in neither legend sets nothing
+    "Off Key Note":      (BLUE, [], "Cold call", "Cold call"),
     "Off Key Over Note": (RED, [GREEN, DARKRED], "Contact soon", "Wrong number"),            # an off-key note colour is skipped, the older one counts
-    "Plain":             (None, [], "Lead", "Lead"),
+    "Plain":             (None, [], "Cold call", "Cold call"),
 }
 
 
@@ -147,5 +147,5 @@ def test_a_later_real_edit_in_the_app_still_wins_over_the_status_upgrade(built):
     from storage import make_event
     events, _, stats = built
     some = stats["status_events"][0]
-    edit = make_event("suite_owner", some["target"], {**some["payload"], "status": "Lead"})
-    assert final_status(events, [*stats["status_events"], edit])[some["payload"]["title"]] == "Lead"
+    edit = make_event("suite_owner", some["target"], {**some["payload"], "status": "Cold call"})
+    assert final_status(events, [*stats["status_events"], edit])[some["payload"]["title"]] == "Cold call"

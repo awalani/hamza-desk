@@ -238,7 +238,7 @@ def links_by_pid(links):
 
 
 def my_calls_text(key, links, rows):
-    """The read-only 'My calls' cell in Find leads (5C.2): `In my calls · 6 tries · Lead · last Dec 5`, or '' when not linked."""
+    """The read-only 'My calls' cell in Find leads (5C.2): `In my calls · 6 tries · Cold call · last Dec 5`, or '' when not linked."""
     info = links.get(key)
     if not info:
         return ""

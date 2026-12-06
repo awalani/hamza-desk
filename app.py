@@ -238,7 +238,7 @@ def desk_link_state():
 
 
 def table_rows_with_calls(groups, saved):
-    """grid.table_rows plus one read-only column, 'My calls' (5C.2): In my calls · 6 tries · Lead · last Dec 5, or empty."""
+    """grid.table_rows plus one read-only column, 'My calls' (5C.2): In my calls · 6 tries · Cold call · last Dec 5, or empty."""
     import research
     out = table_rows(groups, saved)
     state = desk_link_state()

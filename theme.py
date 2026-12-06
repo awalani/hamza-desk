@@ -15,7 +15,7 @@ TOKENS = {  # name: (light, dark)
 
 # status: (dot / Sheet cell, pill light bg, pill light text, pill dark bg, pill dark text)   (section 8.2)
 STATUS = {
-    "Lead": ("#1F9D55", "#E3F5EA", "#14532D", "#143524", "#8EE3B0"),
+    "Cold call": ("#557089", "#E6ECF1", "#2D3E4D", "#232E38", "#B8C8D6"),
     "Gold contact": ("#E0A100", "#FFF3CC", "#5C3D00", "#3A2E0A", "#F7D27A"),
     "Contact soon": ("#7CB342", "#EEF7E1", "#33521A", "#24331A", "#BCE08F"),
     "Might be institutional": ("#D4C200", "#FFFBD1", "#574F00", "#33300C", "#EDE27A"),

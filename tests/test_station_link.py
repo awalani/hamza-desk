@@ -184,12 +184,12 @@ def test_bulk_add_lists_only_unlinked_leads_and_a_second_run_lists_nothing():
 
 # ---------------------------------------------------------------- 5C.2 the "My calls" column text
 def test_my_calls_text_for_linked_and_unlinked_rows():
-    oid, s = person("Ann Test", "(713) 555-0101", status="Lead")
+    oid, s = person("Ann Test", "(713) 555-0101", status="Cold call")
     log = ("suite_owner_log", "n1", {"owner": oid, "outcome": "No answer", "logged_on": "2026-12-05", "notes": "ringing"})
     suite = build(s + [station("1", oid, facility_id="TX:11", station="One"), log])
     rows = desk.desk_rows(suite, TODAY)
     links = rs.station_links(suite, {}, idx())
-    assert rs.my_calls_text("TX:11", links, rows) == "In my calls · 1 try · Lead · last Dec 5"
+    assert rs.my_calls_text("TX:11", links, rows) == "In my calls · 1 try · Cold call · last Dec 5"
     assert rs.my_calls_text("TX:99", links, rows) == ""
 
 
