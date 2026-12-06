@@ -59,7 +59,7 @@ def test_reason_strings():
 def test_move_to_cold_gives_a_reached_person_with_no_date_today_so_they_come_up_as_a_follow_up():
     w = build()
     rows = {r["name"]: r for r in rows_of(w)}
-    assert cl.move_to_cold(rows["gold_unreached"], TODAY) == {"status": "Cold call"}
+    assert cl.move_to_cold(rows["gold_unreached"], TODAY) == {"status": "Cold call", "next_date": TODAY.isoformat()}      # the colour says he talked
     assert cl.move_to_cold(rows["reached_dated"], TODAY) == {"status": "Cold call"}                 # keeps his date
     moved = cl.move_to_cold(rows["reached_soon"], TODAY)
     assert moved == {"status": "Cold call", "next_date": TODAY.isoformat()}
@@ -77,7 +77,7 @@ def test_ready_people_come_first_then_by_reason():
 
 def test_the_old_cold_calls_list_is_unchanged_and_the_all_list_follows_it():
     assert cl.SHOW_CHOICES[cl.SHOW_CHOICES.index("Cold calls") + 1] == cl.COLD_ALL
-    assert sorted(names(cl.show_rows(rows_of(build()), "Cold calls", TODAY, PREFS))) == ["dated", "gold_unreached", "later", "ready"]
+    assert sorted(names(cl.show_rows(rows_of(build()), "Cold calls", TODAY, PREFS))) == ["dated", "later", "ready"]      # gold_unreached: the colour says talked, so no longer a cold call (owner decision 2026-12-06)
 
 
 def test_old_lead_events_read_as_cold_call_everywhere_and_old_events_are_not_rewritten():

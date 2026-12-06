@@ -402,7 +402,9 @@ def chatgpt_list(suite):
         tries = int(b.get("tries", 0)) + sum(l["outcome"] not in ("Note only",) for l in logs)
         reached = b.get("reached") == "1" or any(l["outcome"] == "Talked" for l in logs)
         skip = (reached or card["status"] in ("Check database", "Wrong number", "Don't call again") or b.get("check_db") == "1"
-                or "dnc_hint" in b.get("flags", "") or not phones)
+                or "dnc_hint" in b.get("flags", "") or not phones
+                # owner decision 2026-12-06: Gold contact / Contact soon mean he talked to them, so they are never cold calls
+                or card["status"] in ("Gold contact", "Contact soon"))
         if not skip:
             people.append((tries, -pid_of.get(oid, 0), card["title"], "".join(c for c in phones[0] if c.isdigit())[-10:]))
     people.sort()
@@ -431,4 +433,4 @@ def test_fewest_tries_order_gives_the_same_list_as_his_chatgpt_rules():
     suite = w.suite()
     prefs = {**PREFS, "order": "Fewest tries", "tries_cap": 99, "spacing_days": 1}
     _, cold, _ = cl.eligible(rows_of(suite), TODAY, prefs)
-    assert names(cold) == chatgpt_list(suite) == ["c", "j", "k", "b", "a", "d"]
+    assert names(cold) == chatgpt_list(suite) == ["c", "j", "b", "a", "d"]      # k (Gold contact) is no longer a cold call: owner decision 2026-12-06

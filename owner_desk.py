@@ -939,7 +939,54 @@ def desk_rows(suite, today):
         if pid not in owned and property_has_data(prop):
             rows.append(_row(suite, today, None, [prop], dials.tries_of({"log": []}, None), None))
     rows.sort(key=lambda r: (r["name"].lower(), r["key"]))
+    link_contacts(rows)
     return rows
+
+
+CONTACT_STATUSES = ("Gold contact", "Contact soon")      # these colours only ever come from a talk note
+
+
+def _name_words(name):
+    return {w for w in re.findall(r"[a-z]+", (name or "").lower()) if len(w) >= 3}
+
+
+def link_contacts(rows):
+    """Sets row["linked_why"] on every person who was not reached on their own card but was, in effect (owner decision 2026-12-06: someone
+    already contacted is never a cold call): the status colour says talked, or the same working number / the same email / the same station
+    plus two name words belong to a card that was contacted ("contacted" = reached, or Gold contact / Contact soon). '' for everyone else.
+    Worked out once per desk build because it looks across rows."""
+    def contacted(r):
+        return bool(r["owner_id"]) and (r["tries"]["reached"] or r["status"] in CONTACT_STATUSES)
+    by_number, by_email, by_pid = {}, {}, {}
+    for r in rows:
+        if not contacted(r):
+            continue
+        for p in (r["owner"] or {}).get("phones", []):
+            if p.get("state") in ("Works", "Old", "", None) and ten(p["number"]):
+                by_number.setdefault(ten(p["number"]), []).append(r)
+        if (r.get("email") or "").strip():
+            by_email.setdefault(r["email"].strip().lower(), []).append(r)
+        for pid in r["pids"]:
+            by_pid.setdefault(pid, []).append(r)
+    for r in rows:
+        r["linked_why"] = ""
+        if not r["owner_id"] or r["tries"]["reached"]:
+            continue
+        if r["status"] in CONTACT_STATUSES:
+            r["linked_why"] = "Colour says talked"
+            continue
+        others = []
+        for p in r["owner"].get("phones", []):
+            if p.get("state") in ("Works", "Old", "", None):
+                others += by_number.get(ten(p["number"]), [])
+        if (r.get("email") or "").strip():
+            others += by_email.get(r["email"].strip().lower(), [])
+        mine = _name_words(r["name"])
+        for pid in r["pids"]:
+            others += [o for o in by_pid.get(pid, []) if len(mine & _name_words(o["name"])) >= 2]
+        other = next((o for o in others if o["key"] != r["key"]), None)
+        if other:
+            r["linked_why"] = f"Talked on another card (#{other['pids'][0] if other['pids'] else '?'} {other['name']})"
 
 
 def _mailing(owner, first_station):

@@ -74,7 +74,7 @@ def group_of(row, today, prefs):
         return "Wrong number"
     if row["status"] == "Check database" or info.get("check_db"):
         return "Needs research"
-    if info["reached"]:
+    if info["reached"] or row.get("linked_why"):        # talked, on this card or (by status colour / a shared number or email) on another
         return "Follow-up" if row["next_date"] else "Reached, no date"
     last = _last_try_day(info)
     if info["total"] >= prefs["tries_cap"] and last and (today - last).days < prefs["rest_days"]:
@@ -98,7 +98,7 @@ def move_to_cold(row, today):
     """What "Move to cold calls" changes. Someone already reached never counts as a cold call again (his rule), so if they have no next date
     they also get today's date: they come up today as a follow-up instead of sitting in "Reached, no date"."""
     changes = {"status": "Cold call"}
-    if row["tries"]["reached"] and not row["next_date"]:
+    if (row["tries"]["reached"] or row.get("linked_why")) and not row["next_date"]:
         changes["next_date"] = today.isoformat()
     return changes
 
@@ -182,6 +182,8 @@ def row_flags(row, rows_by_phone=None):
         out.append("Notes mention wrong number / not in service")
     if "dnc_hint" in flags:
         out.append("Notes mention blocked / do not call")
+    if row.get("linked_why"):
+        out.append(row["linked_why"])
     return out
 
 
