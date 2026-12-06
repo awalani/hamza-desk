@@ -18,7 +18,7 @@ import sell_chance as sc
 import tries as dials
 import theme
 import app_help
-from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, STAGES
+from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, STAGES, outcome_word
 
 TODAY = "Today's calls"
 EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Station", "Flags"]
@@ -378,7 +378,7 @@ def note_form(d, row, shown):
     else:
         shared = d.also.get(row["key"], [])
         try:
-            saves, reading = desk.save_note(row["owner"], text, d.today, d.now, row["stations"], shared)
+            saves, reading = desk.save_note({**row["owner"], "nothing_count": row["tries"]["no_answer"]}, text, d.today, d.now, row["stations"], shared)
         except ValueError as exc:
             st.error(str(exc))
             return
@@ -410,7 +410,7 @@ def saved_line(d, saved):
             if entry is None:
                 st.caption("This note can no longer be changed here.")
             else:
-                outcome = st.selectbox("What happened", CALL_OUTCOMES, index=CALL_OUTCOMES.index(entry["outcome"]), key="desk-chg-out")
+                outcome = st.selectbox("What happened", CALL_OUTCOMES, index=CALL_OUTCOMES.index(entry["outcome"]), key="desk-chg-out", format_func=outcome_word)
                 none = st.checkbox("No next call", value=not entry.get("next_date"), key="desk-chg-none")
                 when = st.date_input("Next call", value=date.fromisoformat(entry["next_date"]) if entry.get("next_date") else d.today,
                                      format="MM/DD/YYYY", key="desk-chg-date")
@@ -430,7 +430,7 @@ def history_block(row):
         st.caption("No calls or notes yet.")
     for e in log[:40]:
         when = desk.us_date(e.get("logged_on", "")) or "Before Dec 2026"
-        line = f"**{when}** · {e['outcome']}" + (f" — {e['notes']}" if e.get("notes") else "")
+        line = f"**{when}** · {outcome_word(e['outcome'])}" + (f" — {e['notes']}" if e.get("notes") else "")
         if e.get("pid") and len(row["pids"]) > 1:
             line += f" (#{e['pid']})"
         st.markdown(line)

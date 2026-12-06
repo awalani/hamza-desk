@@ -52,6 +52,14 @@ FIELDS = {
 }
 OWNER_STATUSES = ("Lead", "Gold contact", "Contact soon", "Might be institutional", "Check database",
                   "Wrong number", "Don't call again")
+# Stored outcomes keep their names so history never changes; this is the word Hamza reads and types (his Excel says "nothing").
+OUTCOME_SHOWN = {"No answer": "Nothing"}
+
+
+def outcome_word(outcome):
+    return OUTCOME_SHOWN.get(outcome, outcome)
+
+
 CALL_OUTCOMES = ("Left VM", "Talked", "No answer", "Wrong number", "Reached wrong person", "Note only", "VM full", "No voicemail")
 LOG_CHANNELS = ("", "Call", "Meeting", "Email", "Text")
 LIST_ORDERS = ("Best chance", "Fewest tries", "Longest since last try")

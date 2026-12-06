@@ -74,7 +74,7 @@ OUTCOME_EXAMPLES = {   # (outcome, channel) -> words
     ("VM full", "Call"): ("vm full", "mailbox full", "full voicemail"),
     ("No voicemail", "Call"): ("no vm", "no voicemail", "vm not set up"),
     ("Left VM", "Call"): ("vm", "lvm", "left message"),
-    ("No answer", "Call"): ("no answer", "didn't pick up", "rang out", "busy"),
+    ("No answer", "Call"): ("nothing", "no answer", "didn't pick up", "rang out", "busy"),
     ("Talked", "Meeting"): ("met", "visited", "stopped by"),
     ("Note only", "Email"): ("emailed", "sent email"),
     ("Note only", "Text"): ("texted", "sent a text"),
@@ -266,6 +266,8 @@ def read_note(text, owner, today):
     parts = [r.outcome if r.outcome != "Note only" or r.channel == "" else f"{r.channel} noted"]
     if r.outcome == "Left VM" and r.vm_count:
         parts[0] = f"Left VM ({_ordinal(r.vm_count)})"
+    if r.outcome == "No answer":      # his word is nothing; the stored outcome stays No answer
+        parts[0] = f"Nothing ({_ordinal(int(owner.get('nothing_count') or 0) + 1)})"
     if r.outcome == "Talked" and r.channel == "Meeting":
         parts[0] = "Met in person"
     if r.next_date:

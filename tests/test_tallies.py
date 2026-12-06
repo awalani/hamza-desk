@@ -156,3 +156,15 @@ def test_deterministic_ids_and_loading_twice_adds_nothing(built, tmp_path):
     assert store.append_many(stats["tally_events"]) == len(stats["tally_events"])
     assert store.append_many(stats["tally_events"]) == 0
     assert len(store.read()) == len(PEOPLE)
+
+
+def test_a_note_that_says_nothing_xN_counts_when_the_outcome_cell_has_nothing_to_count():
+    t = imp.tally_of_log
+    got = t({"raw": "I have no idea, check db", "text": "picks up and says nothing x3"})
+    assert got["no_answer"] == 3 and got["tries"] == 3 and got["check_db"] == 1       # the cell's own check-db flag stays
+    got = t({"raw": "idk, call again", "text": "Says nothing X2 then hangs up"})
+    assert got["no_answer"] == 2 and got["uncertain"] == 1                              # and so does uncertain
+    assert t({"raw": "left vm x2", "text": "picks up and says nothing x3"})["tries"] == 2   # a countable cell wins; no double counting
+    assert t({"raw": "nothing x1", "text": "nothing x3"})["no_answer"] == 1
+    assert t({"raw": "check db", "text": "says nothing"})["tries"] == 0                  # no xN, no count
+    assert t({"raw": "", "text": ""})["tries"] == 0 and t({})["tries"] == 0

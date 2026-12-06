@@ -326,3 +326,32 @@ def test_a_restore_leaves_a_list_alone_when_something_on_it_is_done_or_there_is_
     before = len(events(app, "suite_daylist"))
     assert desk_v3.rebuild_after_restore(store, stamp.date(), stamp) == ""
     assert len(events(app, "suite_daylist")) == before
+
+
+# ---------------------------------------------------------------- his word is "nothing"
+def test_nothing_is_shown_but_no_answer_is_what_is_saved(app):
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    submit(app, "nothing")
+    log = events(app, "suite_owner_log")[-1]["payload"]
+    assert log["outcome"] == "No answer"                                                # the stored word never changes
+    assert app.session_state["desk_saved"]["summary"].startswith("Nothing (1st)") and "No answer" not in app.session_state["desk_saved"]["summary"]
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    shown = " ".join(m.value for m in app.markdown)
+    assert "1 nothing" in shown and "No answer" not in shown
+
+
+def test_the_nothing_column_shows_in_table_view_only_when_it_has_data(app):
+    app.session_state["desk_table"] = True
+    app.run()
+    assert "Nothing" not in app.dataframe[0].value.columns                              # no dial with no answer yet: no column
+
+
+def test_the_nothing_column_shows_when_someone_has_a_nothing_try(app):
+    LocalStore(app.path).append(make_event("suite_owner_log", "log-n1", {"owner": app.ids["Ann Test"], "outcome": "No answer", "logged_on": "2026-12-05"}))
+    app.session_state["desk_table"] = True
+    app.session_state["desk_show"] = "All"
+    app.run()
+    frame = app.dataframe[0].value
+    assert "Nothing" in frame.columns and frame["Nothing"].tolist().count("1") == 1

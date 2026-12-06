@@ -47,7 +47,7 @@ def test_tabs_have_one_row_per_station_person_and_note_and_agree_with_the_desk()
     ann = next(r for r in people[1] if r["values"][0] == "Ann Example")
     assert ann["status"] == "Lead" and ann["values"][4] == "1" and ann["values"][6] == "(713) 555-0142" and ann["values"][13] == 2
     assert ann["late"] is False or ann["late"] is True      # a value, not a crash
-    assert [r["values"][3] for r in notes[1]] == ["Talked", "Left VM", "No answer"]  # newest first; the undone note is not copied
+    assert [r["values"][3] for r in notes[1]] == ["Talked", "Left VM", "Nothing"]  # newest first; the undone note is not copied
     assert notes[1][2]["values"][4] == "Text" and notes[1][0]["values"][6] == "12/09/2026"
 
 # ---------------------------------------------------------------- the writer, against a fake book
@@ -376,3 +376,14 @@ def test_a_batch_save_retries_too_and_counts_what_it_wrote(no_sleep):
     store, _ = fake_store()
     store.sheet.fail = [api_error(429)]
     assert store.append_many([event(1), event(2)]) == 2 and len(store.sheet.rows) == 2
+
+
+def test_the_sheet_copy_says_nothing_not_no_answer_and_counts_it_beside_the_voicemails():
+    suite, _ = make_suite()
+    tabs = desk.sheet_copy_tabs(suite, TODAY)
+    people, stations = tabs["People"], tabs["Stations"]
+    assert people[0][people[0].index("VMs") + 1] == "Nothing" and stations[0][stations[0].index("VMs") + 1] == "Nothing"
+    bob = next(r for r in people[1] if r["values"][0] == "Bob Sample")["values"]
+    assert bob[people[0].index("Nothing")] == 1
+    assert next(r for r in stations[1] if r["values"][0] == "2")["values"][stations[0].index("Nothing")] == 1
+    assert "No answer" not in str(tabs["Notes"][1])                       # stored as No answer, shown as Nothing

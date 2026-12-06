@@ -40,7 +40,7 @@ def test_excel_tally_is_the_starting_point_and_has_no_dates():
     info = info_for(saves, oid)
     assert info["total"] == 6 and info["vm"] == 4 and info["vm_full"] == 1 and info["no_answer"] == 1
     assert info["before_app"] and info["last_tried"] == "" and dials.last_tried_text(info, TODAY) == "before Dec 2026"
-    assert dials.tries_line(info, TODAY) == "6 tries · 4 VM · 1 VM full · 1 no answer · last before Dec 2026 · never reached"
+    assert dials.tries_line(info, TODAY) == "6 tries · 4 VM · 1 VM full · 1 nothing · last before Dec 2026 · never reached"
 
 
 def test_every_app_logged_try_adds_exactly_one_and_non_tries_add_none():

@@ -169,3 +169,11 @@ def test_the_stylesheet_is_short_and_has_both_modes():
     assert "#0E1513" in theme.css("dark") and "#F4F6F5" in theme.css("light")
     toml = (Path(__file__).parents[1] / ".streamlit" / "config.toml").read_text()
     assert "[theme.light]" in toml and "[theme.dark]" in toml
+
+
+def test_what_can_i_type_lists_nothing_first_for_that_outcome_and_saves_it_as_nothing():
+    rows = {saves: typed for _, _, tbl in app_help.typing_tables() for typed, saves in tbl}
+    assert rows["Nothing"].split(", ")[0] == "nothing"
+    assert shorthand.OUTCOME_EXAMPLES[("No answer", "Call")][0] == "nothing"
+    assert shorthand.read_note("nothing", {"nothing_count": 2}, TODAY).summary.startswith("Nothing (3rd)")
+    assert shorthand.read_note("nothing", {}, TODAY).outcome == "No answer"

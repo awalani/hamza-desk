@@ -101,10 +101,10 @@ def tries_label(info):
 
 
 def tries_line(info, today):
-    """6 tries · 4 VM · 1 VM full · 1 no answer · last Tue 4:10 pm · never reached"""
+    """6 tries · 4 VM · 1 VM full · 1 nothing · last Tue 4:10 pm · never reached"""
     n = info["total"]
     parts = [f"{tries_label(info)} {'try' if n == 1 and not info['uncertain'] else 'tries'}"]
-    for key, label in (("vm", "VM"), ("vm_full", "VM full"), ("no_vm", "no VM"), ("no_answer", "no answer"), ("other", "other")):
+    for key, label in (("vm", "VM"), ("vm_full", "VM full"), ("no_vm", "no VM"), ("no_answer", "nothing"), ("other", "other")):
         if info[key]:
             parts.append(f"{info[key]} {label}")
     parts.append("last " + last_tried_text(info, today) if n else "not called yet")

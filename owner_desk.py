@@ -9,7 +9,7 @@ import uuid
 from collections import Counter
 from datetime import date, datetime, timedelta
 
-from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, ZONE
+from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, ZONE, outcome_word
 
 PHONE_ORDER = {state: i for i, state in enumerate(PHONE_STATES)}
 import theme as _theme
@@ -233,7 +233,7 @@ def last_outcome(owner):
         return "No calls yet"
     entry = owner["log"][0]
     when = us_date(entry.get("logged_on", ""))
-    return f"{entry['outcome']}" + (f" · {when}" if when else "")
+    return outcome_word(entry['outcome']) + (f" · {when}" if when else "")
 
 
 # ---------------------------------------------------------------- saved leads
@@ -833,7 +833,7 @@ FIELD_CATALOGUE = (
     ("name", "Name", "Person", True), ("role", "Role", "Person", True), ("status", "Status", "Person", True),
     ("phone", "Phone", "Person", True), ("phone2", "Second phone", "Person", False), ("other_phones", "More phones", "Person", False),
     ("email", "Email", "Person", True), ("address", "Mailing address", "Person", True), ("next_date", "Next call", "Person", True),
-    ("next_step", "Next step", "Person", True), ("vm_count", "Voicemails", "Person", True), ("stage", "Stage", "Person", True),
+    ("next_step", "Next step", "Person", True), ("vm_count", "Voicemails", "Person", True), ("nothing", "Nothing", "Worked out by the app", False), ("stage", "Stage", "Person", True),
     ("source", "Lead source", "Person", False), ("assigned", "Assigned to", "Person", True),
     ("station", "Station", "Station", True), ("street", "Street", "Station", True), ("city", "City", "Station", True),
     ("state", "State", "Station", True), ("zip", "ZIP", "Station", True), ("county", "County", "Station", True),
@@ -948,7 +948,7 @@ def _row(suite, today, owner, stations, info, baseline):
     noted = next((e for e in log if (e.get("notes") or "").strip()), {})
     row.update(pid=", ".join(f"#{s['pid']}" for s in stations), pids=[s["pid"] for s in stations],
                station_label=station_label(stations, owner), station_count=len(stations),
-               last_call=max((e["logged_on"] for e in dated), default=""), calls=info["total"],
+               last_call=max((e["logged_on"] for e in dated), default=""), calls=info["total"], nothing=info["no_answer"],
                last_note=(noted.get("notes", "") or "")[:200],
                last_updated=_last_updated(suite, owner) if owner else "",
                next_label=next_label(row["next_date"], today),
@@ -993,7 +993,7 @@ def board_rows(owners, today):
         rows.append({"values": [owner.get("title", ""), owner.get("station", ""), owner.get("status", ""), owner.get("stage", ""),
                                 pretty(working[0]) if working else "", "; ".join(pretty(n) for n in working[1:]),
                                 int(owner.get("vm_count") or 0), owner.get("next_step", ""), us_date(owner.get("next_date", "")),
-                                last.get("outcome", ""), (last.get("notes", "") or "")[:300], today.isoformat()],
+                                outcome_word(last.get("outcome", "")), (last.get("notes", "") or "")[:300], today.isoformat()],
                      "status": owner.get("status", ""), "late": late})
     return rows
 
@@ -1001,9 +1001,9 @@ def board_rows(owners, today):
 # ---------------------------------------------------------------- Sheet copy tabs (BLUEPRINT_V3.md 7.7)
 
 STATIONS_HEADERS = ["Property ID", "Station", "Street", "City", "State", "Zip", "County", "Owner", "Status", "Stage", "Best number",
-                    "Next call", "Last call", "Tries", "Asking price", "Notes"]
+                    "Next call", "Last call", "Tries", "VMs", "Nothing", "Asking price", "Notes"]
 PEOPLE_HEADERS = ["Person", "Role", "Status", "Stage", "Station #", "Station", "Best number", "Other numbers", "Email", "Next step",
-                  "Next call", "Last call", "Tries", "VMs", "Updated"]
+                  "Next call", "Last call", "Tries", "VMs", "Nothing", "Updated"]
 NOTES_HEADERS = ["Date", "Station #", "Person", "Outcome", "Type", "Note", "Next call"]
 SHEET_COPY_TABS = ("Stations", "People", "Notes")
 
@@ -1026,7 +1026,7 @@ def sheet_copy_tabs(suite, today):
         stations.append({"values": [pid, prop.get("station", ""), prop.get("street", ""), prop.get("city", ""), prop.get("state", ""),
                                     prop.get("zip", ""), prop.get("county", ""), ", ".join(o.get("title", "") for o in mine),
                                     row.get("status", ""), prop.get("stage", ""), row.get("phone", ""), us_date(row.get("next_date", "")),
-                                    us_date(row.get("last_call", "")), row.get("calls", "") if mine else "", prop.get("asking_price", ""),
+                                    us_date(row.get("last_call", "")), row.get("calls", "") if mine else "", int(row.get("vm_count") or 0) if mine else "", row.get("nothing", "") if mine else "", prop.get("asking_price", ""),
                                     prop.get("notes", "")],
                          "status": row.get("status", ""), "late": bool(row.get("late"))})
     for row in rows:
@@ -1035,13 +1035,13 @@ def sheet_copy_tabs(suite, today):
         people.append({"values": [row["name"], row["role"], row["status"], row["stage"], ", ".join(row["pids"]), row["station_label"],
                                   row["phone"], "; ".join(x for x in (row["phone2"], row["other_phones"]) if x), row["email"],
                                   row["next_step"], us_date(row["next_date"]), us_date(row["last_call"]), row["calls"],
-                                  int(row["vm_count"] or 0), row["last_updated"]],
+                                  int(row["vm_count"] or 0), row["nothing"], row["last_updated"]],
                        "status": row["status"], "late": row["late"]})
     notes = []
     for owner in owners.values():
         for entry in owner["log"]:
             notes.append(({"values": [us_date(entry.get("logged_on", "")), entry.get("pid", ""), owner.get("title", ""),
-                                      entry.get("outcome", ""), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
+                                      outcome_word(entry.get("outcome", "")), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
                                       us_date(entry.get("next_date", ""))],
                            "status": owner.get("status", ""), "late": False}, entry.get("logged_on", ""), entry.get("saved_at", "")))
     notes.sort(key=lambda n: (n[1], n[2]), reverse=True)    # newest first
