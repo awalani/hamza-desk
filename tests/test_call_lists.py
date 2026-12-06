@@ -191,6 +191,17 @@ def test_best_chance_puts_the_band_first_then_his_rule(world):
     assert names(fewest).index("b_low") < names(fewest).index("b_high")
 
 
+def test_best_chance_ranks_by_the_score_itself_highest_first(world):
+    # owner decision 2026-12-06: "rank by score". A Medium 34 now beats a Medium 15 even with more tries.
+    scores = {"own-b_high": 40, "own-c_d": 34, "own-c_c": 15, "own-b_low": -5}
+    _, _, cold, _ = lists(world, bands=scores)
+    order = names(cold)
+    assert order.index("b_high") < order.index("c_d") < order.index("c_c") < order.index("b_low")
+    same = {"own-c_a": 20, "own-c_b": 20}                                             # a tie: fewest tries, then higher Property ID
+    order = names(lists(world, bands=same)[2])
+    assert order.index("c_b") < order.index("c_a")
+
+
 def test_longest_since_last_try_order(world):
     _, _, cold, _ = lists(world, prefs={"order": "Longest since last try"})
     order = names(cold)

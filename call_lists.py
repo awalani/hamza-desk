@@ -215,7 +215,9 @@ def _pid_high(row):
 def _order_key(row, order, bands):
     info = row["tries"]
     last = info["last_tried"] or "0000"                       # never or before the app: the oldest of all
-    band = BAND_RANK.get(bands.get(row["key"], "Medium"), 1)
+    chance = bands.get(row["key"], "Medium")
+    # The desk passes each person's sell-chance score (owner decision 2026-12-06: "rank by score", highest first); a band name still works.
+    band = -chance if isinstance(chance, (int, float)) else BAND_RANK.get(chance, 1)
     if order == "Longest since last try":
         return (last, info["total"], -_pid_high(row), row["key"])
     if order == "Fewest tries":

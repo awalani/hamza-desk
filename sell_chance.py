@@ -217,3 +217,8 @@ def effectiveness(rows, results, enough=50):
 
 def bands_of(results):
     return {key: r["band"] for key, r in results.items()}
+
+
+def scores_of(results):
+    """{row key: score}: the call list ranks cold calls by the score itself, highest first (owner decision 2026-12-06)."""
+    return {key: r["score"] for key, r in results.items()}

@@ -48,7 +48,7 @@ class Desk:
         self.index = fuel_index()
         self.lead_links = desk.link_leads(self.owners, history)
         self.results = sc.score_all(self.rows, self.index, today, self.lead_sites_for)
-        self.bands = sc.bands_of(self.results)
+        self.bands = sc.scores_of(self.results)        # the call order: highest sell-chance score first
         self.links = research.station_links(suite, history, self.index)
         self.groups = cl.classify_all(self.rows, today, self.prefs)
         self.also = cl.sharing(self.rows)
