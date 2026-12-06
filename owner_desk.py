@@ -892,6 +892,30 @@ def station_label(stations, owner=None):
     return (owner or {}).get("station", "")
 
 
+def current_next_words(suite, owner):
+    """Display only. His next_step words count as current only when no app-logged note is newer than the moment next_step itself
+    last changed (the earliest version in the newest run of versions that carry today's value). Old Excel words must not
+    look current after a desk save."""
+    words = (owner.get("next_step") or "").strip()
+    if not words:
+        return ""
+    versions = suite.history.get(("suite_owner", owner["id"]), [])
+    changed = None
+    for version in reversed(versions):
+        if (version["payload"].get("next_step") or "").strip() != words:
+            break
+        changed = version["created_at"]
+    if changed is None:
+        return words
+    since = datetime.fromisoformat(changed)
+    for entry in owner.get("log", []):
+        if entry.get("logged_on") and not entry.get("void"):
+            stamp = entry.get("logged_at") or entry.get("saved_at")
+            if stamp and datetime.fromisoformat(stamp) > since:
+                return ""
+    return words
+
+
 def _last_updated(suite, owner):
     stamps = [e["created_at"] for e in suite.history.get(("suite_owner", owner["id"]), [])]
     stamps += [p["added_at"] for p in owner["phones"]] + [e["saved_at"] for e in owner["log"] if e.get("saved_at")]
@@ -933,7 +957,7 @@ def _row(suite, today, owner, stations, info, baseline):
         working = [p for p in owner["phones"] if p.get("state") != "Wrong"]
         row.update(name=owner.get("title", ""), role=owner.get("role", ""), status=owner.get("status", ""),
                    email=owner.get("email", ""), address=_mailing(owner, first),
-                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""),
+                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""), next_words=current_next_words(suite, owner),
                    vm_count=owner.get("vm_count", "0"), stage=owner.get("stage", ""), source=owner.get("source", ""),
                    assigned=owner.get("assigned", ""),
                    phone=pretty(working[0]["number"]) if working else "",
@@ -942,7 +966,7 @@ def _row(suite, today, owner, stations, info, baseline):
         log = owner["log"]
     else:
         row.update(name="No owner yet · " + (first.get("station") or first.get("street") or f"Station #{first['pid']}"),
-                   role="", status="", email="", address="", next_date="", next_step="", vm_count="", stage="", source="",
+                   role="", status="", email="", address="", next_date="", next_step="", next_words="", vm_count="", stage="", source="",
                    assigned="", phone="", phone2="", other_phones="")
         log, owner = [], {}
     for key, source in _STATION_FIELDS:

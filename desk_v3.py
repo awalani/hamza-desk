@@ -211,8 +211,8 @@ def next_line(row):
     parts = []
     if row.get("next_date") and row.get("next_label"):
         parts.append(f"Next call {row['next_label']}")
-    if (row.get("next_step") or "").strip():
-        parts.append(f"Next step: {row['next_step'].strip()}")
+    if (row.get("next_words") or "").strip():
+        parts.append(f"Next step: {row['next_words'].strip()}")
     return " · ".join(parts)
 
 
@@ -226,7 +226,7 @@ def list_frame(d, shown):
         if also := cl.also_text(r, d.also):
             flags.insert(0, also)
         rows.append({" ": "", "Name": ("✓ " if r["done_today"] else "") + r["name"], "Station": r["station_label"],
-                     "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"] or short_words(r.get("next_step", "")),
+                     "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"] or short_words(r.get("next_words", "")),
                      "Flags": " · ".join(flags)})
     return pd.DataFrame(rows, columns=EMPTY_FRAME_COLUMNS)
 

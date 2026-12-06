@@ -373,9 +373,10 @@ def test_the_nothing_column_shows_when_someone_has_a_nothing_try(app):
 def add_next_words(at, next_step="call again in 6 months", next_date="", log_step="call tommorow"):
     ann = at.ids["Ann Test"]
     owner = next(e for e in LocalStore(at.path).read() if e["kind"] == "suite_owner" and e["target"] == ann)
-    extra = [make_event("suite_owner", ann, {**owner["payload"], "next_step": next_step, "next_date": next_date})]
-    if log_step:
+    extra = []
+    if log_step:   # the old note comes first, so the words below are newer than it and count as current
         extra.append(make_event("suite_owner_log", "log-t1", {"owner": ann, "outcome": "Left VM", "notes": "left vm", "next_step": log_step, "logged_on": "2026-12-01"}))
+    extra.append(make_event("suite_owner", ann, {**owner["payload"], "next_step": next_step, "next_date": next_date}))
     LocalStore(at.path).append_many(extra)
 
 
@@ -425,3 +426,40 @@ def test_history_line_adds_his_next_words(app):
     app.run()
     assert not app.exception, app.exception
     assert any("Left VM" in m.value and "→ next: call tommorow" in m.value for m in app.markdown)
+
+
+def words_state(app, after_log=False, new_words=None):
+    """Card text and list cells after the events are saved (events go in before the first run: the app caches its reads)."""
+    ann = app.ids["Ann Test"]
+    add_next_words(app, log_step="")
+    store = LocalStore(app.path)
+    if after_log:
+        store.append_many([make_event("suite_owner_log", "log-t2", {"owner": ann, "outcome": "Left VM", "notes": "left vm",
+                                                                     "logged_on": date.today().isoformat(), "logged_at": desk_now()})])
+    if new_words:
+        owner = next(e for e in reversed(store.read()) if e["kind"] == "suite_owner" and e["target"] == ann)
+        store.append_many([make_event("suite_owner", ann, {**owner["payload"], "next_step": new_words})])
+    app.session_state["desk_open"] = ann
+    app.run()
+    assert not app.exception, app.exception
+    text = " ".join(m.value for m in app.markdown)
+    app.session_state["desk_open"] = None
+    return text
+
+
+def desk_now():
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
+def test_words_show_before_any_app_call(app):
+    assert "Next step: call again in 6 months" in words_state(app)
+
+
+def test_old_words_are_hidden_after_a_newer_app_save(app):
+    text = words_state(app, after_log=True)
+    assert "call again in 6 months" not in text and "Next step" not in text
+
+
+def test_new_words_set_after_the_last_app_log_show_again(app):
+    assert "Next step: send the letter" in words_state(app, after_log=True, new_words="send the letter")
