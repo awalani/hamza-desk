@@ -66,6 +66,7 @@ def render_desk_help():
     for i, step in enumerate(STEPS, 1):
         st.markdown(f"{i}. {step}")
     st.caption("Made a mistake? Press Undo or Change on the saved line.")
+    st.caption("Table + Filter = your Excel.")
     st.subheader("What can I type?")
     render_typing()
     st.subheader("Why is this person first?")

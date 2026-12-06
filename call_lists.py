@@ -282,6 +282,67 @@ def show_rows(rows, show, today, prefs, frozen=None, bands=None, deal_owner_ids=
     return list(rows)
 
 
+# ---------------------------------------------------------------- the Filter popover (his Excel filters)
+
+NO_OWNER = "No owner yet"
+TRIES_ANY_MAX = 99
+FILTER_TOGGLES = (("has_next", "Has a next step"), ("has_notes", "Has notes"), ("has_email", "Has an email"), ("has_phone2", "Has a second phone"))
+
+
+def row_has(row, which):
+    if which == "has_next":
+        return bool((row.get("next_step") or "").strip() or row.get("next_date"))
+    if which == "has_notes":
+        return any((e.get("notes") or "").strip() for e in (row.get("owner") or {}).get("log", []))
+    if which == "has_email":
+        return bool((row.get("email") or "").strip())
+    return bool((row.get("phone2") or "").strip())
+
+
+def filter_active(f):
+    return bool(f and (f.get("statuses") or f.get("cities") or f.get("tries_min", 0) > 0 or f.get("tries_max", TRIES_ANY_MAX) < TRIES_ANY_MAX
+                       or any(f.get(k) for k, _ in FILTER_TOGGLES)))
+
+
+def filter_rows(rows, f):
+    """Keeps the rows that match every part of the filter (display only). statuses and cities are "any of"; the toggles are "and"."""
+    if not filter_active(f):
+        return list(rows)
+    statuses, cities = set(f.get("statuses") or ()), set(f.get("cities") or ())
+    lo, hi = f.get("tries_min", 0), f.get("tries_max", TRIES_ANY_MAX)
+    out = []
+    for r in rows:
+        if statuses and (NO_OWNER if not r["owner_id"] else r["status"]) not in statuses:
+            continue
+        if cities and (r.get("city") or "") not in cities:
+            continue
+        if not lo <= int(r.get("calls") or 0) <= hi:
+            continue
+        if any(f.get(k) and not row_has(r, k) for k, _ in FILTER_TOGGLES):
+            continue
+        out.append(r)
+    return out
+
+
+def filter_summary(f, rows):
+    """'Filtered: Gold contact, Contact soon · Houston · 23 people' (empty when nothing is set)."""
+    if not filter_active(f):
+        return ""
+    parts = []
+    if f.get("statuses"):
+        parts.append(", ".join(f["statuses"]))
+    if f.get("cities"):
+        parts.append(", ".join(f["cities"]))
+    lo, hi = f.get("tries_min", 0), f.get("tries_max", TRIES_ANY_MAX)
+    if lo > 0 or hi < TRIES_ANY_MAX:
+        parts.append(f"{lo}-{hi} tries" if hi < TRIES_ANY_MAX else f"{lo}+ tries")
+    parts += [label.lower() for k, label in FILTER_TOGGLES if f.get(k)]
+    people = sum(1 for r in rows if r["owner_id"])
+    none = len(rows) - people
+    parts.append(f"{people} {'person' if people == 1 else 'people'}" + (f" + {none} with no owner" if none else ""))
+    return "Filtered: " + " · ".join(parts)
+
+
 def follow_up_label(row, group):
     return "needs a date" if group == "Reached, no date" else ""
 

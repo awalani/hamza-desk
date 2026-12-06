@@ -463,3 +463,130 @@ def test_old_words_are_hidden_after_a_newer_app_save(app):
 
 def test_new_words_set_after_the_last_app_log_show_again(app):
     assert "Next step: send the letter" in words_state(app, after_log=True, new_words="send the letter")
+
+
+# ---------------------------------------------------------------- the data view: Filter, Table = Excel
+def change_owner(at, name, **fields):
+    oid = at.ids[name]
+    last = [e for e in LocalStore(at.path).read() if e["kind"] == "suite_owner" and e["target"] == oid][-1]
+    LocalStore(at.path).append_many([make_event("suite_owner", oid, {**last["payload"], **fields})])
+
+
+def change_property(at, pid, **fields):
+    last = [e for e in LocalStore(at.path).read() if e["kind"] == "suite_property" and e["payload"].get("pid") == pid][-1]
+    LocalStore(at.path).append_many([make_event("suite_property", last["target"], {**last["payload"], **fields})])
+
+
+def list_names(at):
+    return [str(v) for df in at.dataframe for v in df.value["Name"]]
+
+
+def table_names(at):
+    return [str(v) for df in at.dataframe for v in df.value.get("Name", [])]
+
+
+def test_filter_by_two_statuses_together(app):
+    change_owner(app, "Ann Test", status="Gold contact")
+    change_owner(app, "Bo Test", status="Contact soon")
+    app.session_state["desk_show"] = "All"
+    app.session_state["desk_f_status"] = ["Gold contact", "Contact soon"]
+    app.run()
+    assert not app.exception, app.exception
+    names = list_names(app)
+    assert any("Ann Test" in n for n in names) and any("Bo Test" in n for n in names) and not any("Cy Test" in n for n in names)
+    assert any(c.value.startswith("Filtered: Gold contact, Contact soon") and c.value.endswith("2 people") for c in app.caption)
+
+
+def test_filter_no_owner_yet_and_city_plus_tries(app):
+    change_property(app, "3", city="Katy")
+    app.session_state["desk_show"] = "All"
+    app.session_state["desk_f_status"] = ["No owner yet"]
+    app.run()
+    assert not app.exception, app.exception
+    assert not any("Test" in n for n in list_names(app)) and len(list_names(app)) == 1
+    app.session_state["desk_f_status"] = []
+    app.session_state["desk_f_city"] = ["Katy"]
+    app.session_state["desk_f_tmax"] = 0           # up to 0 tries: nobody here has been called yet
+    app.run()
+    assert [n for n in list_names(app)] == ["Cy Test"]
+    assert any("Katy" in c.value and "0-0 tries" in c.value and c.value.endswith("1 person") for c in app.caption)
+    app.session_state["desk_f_tmin"] = 1           # at least 1 try: nobody
+    app.run()
+    assert list_names(app) == []
+
+
+def test_clear_filters_link_resets_everything(app):
+    app.session_state["desk_show"] = "All"
+    app.session_state["desk_f_status"] = ["Lead"]
+    app.session_state["desk_f_has_email"] = True      # nobody has an email: the list is empty
+    app.run()
+    assert list_names(app) == [] and any(c.value.startswith("Filtered:") for c in app.caption)
+    next(b for b in app.button if b.key == "desk-f-clear").click()
+    app.run()
+    assert not app.exception, app.exception
+    assert len(list_names(app)) == 4 and not any(c.value.startswith("Filtered:") for c in app.caption)
+
+
+def test_filters_combine_with_search_and_show(app):
+    change_owner(app, "Ann Test", status="Gold contact")
+    app.session_state["desk_show"] = "All"
+    app.session_state["desk_q"] = "Test"
+    app.session_state["desk_f_status"] = ["Gold contact"]
+    app.run()
+    assert [n for n in list_names(app)] == ["Ann Test"]
+    app.session_state["desk_show"] = "Lead"             # Show still narrows: Ann is not a Lead any more
+    app.run()
+    assert list_names(app) == []
+
+
+def test_table_turns_on_as_all_the_first_time_and_says_how_many(app):
+    app.run()
+    assert app.selectbox[0].value.startswith("Today")
+    app.session_state["desk_table"] = True
+    app.run()
+    assert not app.exception, app.exception
+    assert next(s for s in app.selectbox if s.label == "Show").value == "All"
+    assert any(c.value == "3 people · 1 stations with no owner" for c in app.caption)
+    assert len(table_names(app)) == 4
+    app.session_state["desk_table"] = False
+    app.run()
+    app.session_state["desk_show"] = "Cold calls"
+    app.session_state["desk_table"] = True
+    app.run()
+    assert next(s for s in app.selectbox if s.label == "Show").value == "Cold calls"       # only the first time
+
+
+def test_the_extra_table_columns_are_there_and_read_only(app):
+    app.session_state["desk_table"] = True
+    app.session_state["desk_cols"] = ["name", "x_tries", "x_last_outcome", "x_last_date", "x_notes", "x_band"]
+    app.run()
+    assert not app.exception, app.exception
+    frame = (app.get("arrow_data_frame") or app.dataframe)[0].value
+    assert list(frame.columns) == ["Open", " ", "Name", "Tries", "Last outcome", "Last call date", "All notes", "Sell chance"], list(frame.columns)
+    assert len(frame) == 4
+
+
+def test_all_notes_text_newest_first_with_his_words_and_nothing_for_imported_no_answer():
+    owner = {"log": [
+        {"logged_on": "2026-12-05", "outcome": "Left VM", "notes": "left vm", "next_step": "call again"},
+        {"outcome": "No answer", "notes": "nothing x2"},
+    ]}
+    assert desk.all_notes_text(owner) == "Dec 5: Left VM, left vm → next: call again | Before Dec 2026: Nothing, nothing x2"
+    assert desk.all_notes_text({}) == ""
+
+
+def test_excel_download_has_exactly_the_headers_rows_and_the_status_color_in_the_first_cell():
+    import io
+    import openpyxl
+    data = desk.table_xlsx(["Name", "Status"], [["Ann Test", "Gold contact"], ["Bo Test", "Lead"]], [desk.STATUS_COLORS["Gold contact"], None])
+    sheet = openpyxl.load_workbook(io.BytesIO(data)).active
+    assert [[c.value for c in row] for row in sheet.iter_rows()] == [["Name", "Status"], ["Ann Test", "Gold contact"], ["Bo Test", "Lead"]]
+    assert sheet["A2"].fill.fgColor.rgb.endswith(desk.STATUS_COLORS["Gold contact"][0].lstrip("#").upper())
+    assert sheet["A3"].fill.fill_type is None
+
+
+def test_the_table_offers_the_excel_download_with_his_file_name(app):
+    app.session_state["desk_table"] = True
+    app.run()
+    assert not app.exception, app.exception
+    assert len(app.get("download_button")) == 1

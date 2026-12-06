@@ -1133,6 +1133,49 @@ _STATION_CELLS = {key: field for key, field in (("station", "station"), ("street
 _LABEL_TO_KEY = {}
 
 
+def all_notes_text(owner):
+    """Every note of a person, newest first: "Dec 5: Left VM, what he wrote → next: words | Before Dec 2026: ..." (display only)."""
+    parts = []
+    log = (owner or {}).get("log", [])
+    year = max((e["logged_on"][:4] for e in log if e.get("logged_on")), default="")
+    for e in log:
+        day = e.get("logged_on", "")
+        when = ("Before Dec 2026" if not day else f"{date.fromisoformat(day):%b} {int(day[8:10])}" + ("" if day[:4] == year else f" {day[:4]}"))
+        text = f"{when}: {shown_outcome(e)}"
+        if (e.get("notes") or "").strip():
+            text += f", {e['notes'].strip()}"
+        if (e.get("next_step") or "").strip():
+            text += f" → next: {e['next_step'].strip()}"
+        parts.append(text)
+    return " | ".join(parts)
+
+
+def table_xlsx(headers, rows, colors=()):
+    """The Table as an Excel file: exactly these headers and rows. colors[i] = (background, text) for the first cell of row i."""
+    import io
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Hamza data"
+    sheet.append(list(headers))
+    for cell in sheet[1]:
+        cell.font = Font(bold=True)
+    for i, row in enumerate(rows):
+        sheet.append([("" if v is None else v) for v in row])
+        if i < len(colors) and colors[i] and row:
+            bg, fg = (c.lstrip("#").upper() for c in colors[i])
+            first = sheet.cell(row=i + 2, column=1)
+            first.fill = PatternFill("solid", fgColor=bg)
+            first.font = Font(color=fg)
+    sheet.freeze_panes = "A2"
+    for col, head in enumerate(headers, 1):
+        sheet.column_dimensions[openpyxl.utils.get_column_letter(col)].width = min(60, max(12, len(str(head)) + 4))
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
 def table_edits(rows, edited):
     """Table view: rows = the desk rows shown, edited = Streamlit's {row index: {column label: value}} using FIELD_LABELS.
     Returns (saves, problems). One person card event per edited person, one station event per edited station.

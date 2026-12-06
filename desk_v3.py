@@ -21,6 +21,7 @@ import app_help
 from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, STAGES
 
 TODAY = "Today's calls"
+EXTRA_COLUMNS = {"x_tries": "Tries", "x_last_outcome": "Last outcome", "x_last_date": "Last call date", "x_notes": "All notes", "x_band": "Sell chance"}
 EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Station", "Flags"]
 
 
@@ -110,8 +111,14 @@ def render_desk(suite, write_many, today, now, history, store):
             return
         if app_help.first_day_visible(d.suite):
             st.html(f'<div class="d3-first">{html.escape(app_help.FIRST_DAY_LINE)}</div>')
+        if st.session_state.get("desk_table") and not st.session_state.get("desk_table_seen"):
+            st.session_state.desk_table_seen = True       # the first time Table is on: everyone, not just today's calls
+            if show_choice() == TODAY:
+                st.session_state.desk_show = "All"
         top_bar(d)
         shown = shown_rows(d)
+        if line := cl.filter_summary(filters(), shown):
+            st.caption(line)
         progress_line(d)
         if st.session_state.get("desk_table"):
             table_view(d, shown)
@@ -136,7 +143,7 @@ def top_bar(d):
 
 
 def _top_bar(d):
-    left, show, tab, new, more = st.columns([5, 3, 1.2, 1.2, 0.8], vertical_alignment="bottom")
+    left, show, filt, tab, new, more = st.columns([4.6, 3, 1.3, 1.2, 1.2, 0.8], vertical_alignment="bottom")
     left.text_input("Search", key="desk_q", placeholder="Search name, station, phone, street, note, #ID", label_visibility="collapsed")
     count = len(cl.todays_calls(d.rows, d.frozen, d.today, d.prefs, d.bands)[0])
     # The count is part of the option text itself: a label made by format_func kept its old number after Rebuild (it is not part of what Streamlit compares).
@@ -144,11 +151,48 @@ def _top_bar(d):
     if str(st.session_state.get("desk_show") or TODAY).startswith(TODAY):
         st.session_state.desk_show = options[0]
     show.selectbox("Show", options, key="desk_show", label_visibility="collapsed")
+    with filt.popover("Filter ●" if cl.filter_active(filters()) else "Filter", width="stretch"):
+        filter_menu(d)
     tab.toggle("Table", key="desk_table")
     if new.button("+ New", key="desk-new", width="stretch"):
         new_dialog(d)
     with more.popover("⋯", width="stretch"):
         list_menu(d)
+
+
+def filters():
+    """The Filter popover's settings, as one dict (call_lists.filter_rows reads it)."""
+    s = st.session_state
+    return {"statuses": list(s.get("desk_f_status") or []), "cities": list(s.get("desk_f_city") or []),
+            "tries_min": int(s.get("desk_f_tmin") or 0), "tries_max": int(s.get("desk_f_tmax") if s.get("desk_f_tmax") is not None else cl.TRIES_ANY_MAX),
+            **{k: bool(s.get(f"desk_f_{k}")) for k, _ in cl.FILTER_TOGGLES}}
+
+
+def clear_filters():
+    s = st.session_state
+    s.desk_f_status, s.desk_f_city, s.desk_f_tmin, s.desk_f_tmax = [], [], 0, cl.TRIES_ANY_MAX
+    for k, _ in cl.FILTER_TOGGLES:
+        s[f"desk_f_{k}"] = False
+
+
+def filter_menu(d):
+    counts = {}
+    for r in d.rows:
+        key = r["status"] if r["owner_id"] else cl.NO_OWNER
+        counts[key] = counts.get(key, 0) + 1
+    statuses = [s for s in OWNER_STATUSES if s in counts] + ([cl.NO_OWNER] if cl.NO_OWNER in counts else [])
+    # the numbers are part of the option text on purpose: a label made by format_func can keep an old number (see the Show picker)
+    st.multiselect("Status", statuses, key="desk_f_status", format_func=lambda s: f"{s} ({counts.get(s, 0)})", placeholder="Any status")
+    cities = sorted({r["city"] for r in d.rows if r.get("city")})
+    st.multiselect("City", cities, key="desk_f_city", placeholder="Any city")
+    st.session_state.setdefault("desk_f_tmin", 0)
+    st.session_state.setdefault("desk_f_tmax", cl.TRIES_ANY_MAX)
+    lo, hi = st.columns(2)
+    lo.number_input("Tries from", 0, cl.TRIES_ANY_MAX, key="desk_f_tmin")
+    hi.number_input("Tries up to", 0, cl.TRIES_ANY_MAX, key="desk_f_tmax", help=f"{cl.TRIES_ANY_MAX} means no limit")
+    for k, label in cl.FILTER_TOGGLES:
+        st.toggle(label, key=f"desk_f_{k}")
+    st.button("Clear filters", key="desk-f-clear", type="tertiary", on_click=clear_filters)
 
 
 def show_choice():
@@ -169,6 +213,7 @@ def shown_rows(d):
             if hits:
                 st.caption(f"No match in {show}. Showing all matches.")
         rows = hits
+    rows = cl.filter_rows(rows, filters())
     st.session_state.desk_shown_keys = [r["key"] for r in rows]
     return rows
 
@@ -743,10 +788,28 @@ def bulk_dialog(d):
         save_all(d.write_many, saves, f"Added {people} people and {stations} stations; {joined} joined people already in your calls.")
 
 
+def extra_value(d, key, r):
+    """The read-only Excel-style columns (display only; nothing here is saved)."""
+    owner = r["owner"] or {}
+    if key == "x_tries":
+        return dials.tries_label(r["tries"]) if r["owner_id"] else ""
+    if key == "x_last_outcome":
+        return desk.shown_outcome(owner["log"][0]) if owner.get("log") else ""
+    if key == "x_last_date":
+        return desk.us_date(r.get("last_call", ""))
+    if key == "x_notes":
+        return desk.all_notes_text(owner)
+    return d.results.get(r["key"], {}).get("band", "")
+
+
 def table_view(d, shown):
     labels = {k: label for k, label, _, _ in desk.FIELD_CATALOGUE}
+    labels.update(EXTRA_COLUMNS)
     editable = {k for k, _, _, ed in desk.FIELD_CATALOGUE if ed}
-    data = {k: [str(r.get(k) or "") for r in shown] for k in labels if k not in ("pid",)}
+    people = sum(1 for r in shown if r["owner_id"])
+    st.caption(f"{people} {'person' if people == 1 else 'people'} · {len(shown) - people} stations with no owner")
+    data = {k: [str(r.get(k) or "") for r in shown] for k in labels if k not in ("pid",) and k not in EXTRA_COLUMNS}
+    data.update({k: [extra_value(d, k, r) for r in shown] for k in EXTRA_COLUMNS})
     data["pid"] = [r["pid"] for r in shown]
     with_data = [k for k in labels if any(v not in ("", "0") for v in data[k])]       # a tally of 0 is no data
     chosen = st.multiselect("Columns", list(labels), default=st.session_state.get("desk_cols") or with_data, format_func=labels.get,
@@ -764,6 +827,12 @@ def table_view(d, shown):
         bg, fg = desk.STATUS_COLORS[r["status"]]
         return ["", f"background-color:{bg};color:{fg}"] + [""] * (len(row) - 2)
     st.data_editor(frame.style.apply(paint, axis=1), hide_index=True, width="stretch", key=widget, num_rows="fixed", disabled=locked, height=560)
+    if chosen and shown:
+        sheet = frame.drop(columns=["Open", " "])
+        colors = [desk.STATUS_COLORS.get(r["status"]) for r in shown]
+        st.download_button("Download as Excel", desk.table_xlsx(list(sheet.columns), sheet.values.tolist(), colors),
+                           file_name=f"Hamza data {d.today.isoformat()}.xlsx", key="desk-xlsx", type="tertiary",
+                           mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     staged = (st.session_state.get(widget) or {}).get("edited_rows", {})
     opened = [int(i) for i, cells in staged.items() if cells.get("Open")]
     if opened:
