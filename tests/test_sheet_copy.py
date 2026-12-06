@@ -387,3 +387,14 @@ def test_the_sheet_copy_counts_nothing_beside_the_voicemails():
     assert bob[people[0].index("Nothing")] == 1
     assert next(r for r in stations[1] if r["values"][0] == "2")["values"][stations[0].index("Nothing")] == 1
     assert "No answer" not in str(tabs["Notes"][1])                       # the undone No answer note is not copied
+
+
+def test_an_imported_no_answer_note_shows_as_nothing_but_an_app_one_does_not():
+    # his Excel "nothing" was stored as No answer; display only, the stored data is unchanged
+    old = {"outcome": "No answer", "notes": "x"}
+    new = {"outcome": "No answer", "logged_on": "2026-12-06"}
+    assert desk.shown_outcome(old) == "Nothing" and desk.shown_outcome(new) == "No answer"
+    assert desk.shown_outcome({"outcome": "Left VM"}) == "Left VM"
+    assert desk.last_outcome({"log": [old]}) == "Nothing"
+    assert dict(desk.before_the_app({"a": {"log": [old, new]}})) == {"Nothing": 1}
+    assert old["outcome"] == "No answer"

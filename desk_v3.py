@@ -430,7 +430,7 @@ def history_block(row):
         st.caption("No calls or notes yet.")
     for e in log[:40]:
         when = desk.us_date(e.get("logged_on", "")) or "Before Dec 2026"
-        line = f"**{when}** · {e['outcome']}" + (f" — {e['notes']}" if e.get("notes") else "")
+        line = f"**{when}** · {desk.shown_outcome(e)}" + (f" — {e['notes']}" if e.get("notes") else "")
         if e.get("pid") and len(row["pids"]) > 1:
             line += f" (#{e['pid']})"
         st.markdown(line)

@@ -228,12 +228,18 @@ def best_phone(owner):
     return working[0]["number"] if working else ""
 
 
+def shown_outcome(entry):
+    """Display only: an imported note (no logged_on) saved as No answer was his Excel \"nothing\"; show it as Nothing. Stored data is unchanged."""
+    out = entry.get("outcome", "")
+    return "Nothing" if out == "No answer" and not entry.get("logged_on") else out
+
+
 def last_outcome(owner):
     if not owner["log"]:
         return "No calls yet"
     entry = owner["log"][0]
     when = us_date(entry.get("logged_on", ""))
-    return f"{entry['outcome']}" + (f" · {when}" if when else "")
+    return f"{shown_outcome(entry)}" + (f" · {when}" if when else "")
 
 
 # ---------------------------------------------------------------- saved leads
@@ -673,7 +679,7 @@ def before_the_app(owners):
     for owner in owners.values():
         for e in owner["log"]:
             if not e.get("logged_on"):
-                out[e["outcome"]] += 1
+                out[shown_outcome(e)] += 1
     return out
 
 
@@ -1041,7 +1047,7 @@ def sheet_copy_tabs(suite, today):
     for owner in owners.values():
         for entry in owner["log"]:
             notes.append(({"values": [us_date(entry.get("logged_on", "")), entry.get("pid", ""), owner.get("title", ""),
-                                      entry.get("outcome", ""), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
+                                      shown_outcome(entry), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
                                       us_date(entry.get("next_date", ""))],
                            "status": owner.get("status", ""), "late": False}, entry.get("logged_on", ""), entry.get("saved_at", "")))
     notes.sort(key=lambda n: (n[1], n[2]), reverse=True)    # newest first
