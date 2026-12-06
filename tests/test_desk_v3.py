@@ -516,6 +516,35 @@ def test_filter_no_owner_yet_and_city_plus_tries(app):
     assert list_names(app) == []
 
 
+def test_tries_boxes_start_at_0_and_99_in_the_box_itself(app):
+    """The browser draws a box from its own starting value: "Tries up to" must start at 99 (no limit), not 0.
+    It once came up as 0 on the test app and the list quietly shrank to people with 0 tries."""
+    app.session_state["desk_show"] = "All"
+    app.run()
+    assert not app.exception, app.exception
+    boxes = {b.key: b for b in app.number_input}
+    assert boxes["desk_f_tmin"].proto.default == 0 and boxes["desk_f_tmax"].proto.default == 99
+    assert boxes["desk_f_tmax"].value == 99 and not any(c.value.startswith("Filtered:") for c in app.caption)
+    assert not app.warning, [w.value for w in app.warning]
+
+
+def test_clear_filters_puts_the_tries_boxes_back_to_0_and_99(app):
+    app.session_state["desk_show"] = "All"
+    app.run()
+    boxes = {b.key: b for b in app.number_input}
+    boxes["desk_f_tmin"].set_value(2)
+    boxes["desk_f_tmax"].set_value(3)
+    app.run()
+    assert any("2-3 tries" in c.value for c in app.caption)
+    next(b for b in app.button if b.key == "desk-f-clear").click()
+    app.run()
+    assert not app.exception, app.exception
+    boxes = {b.key: b for b in app.number_input}
+    assert boxes["desk_f_tmin"].value == 0 and boxes["desk_f_tmax"].value == 99
+    assert len(list_names(app)) == 4 and not any(c.value.startswith("Filtered:") for c in app.caption)
+    assert not app.warning, [w.value for w in app.warning]
+
+
 def test_clear_filters_link_resets_everything(app):
     app.session_state["desk_show"] = "All"
     app.session_state["desk_f_status"] = ["Lead"]

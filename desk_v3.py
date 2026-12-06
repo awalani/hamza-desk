@@ -171,7 +171,9 @@ def filters():
 
 def clear_filters():
     s = st.session_state
-    s.desk_f_status, s.desk_f_city, s.desk_f_tmin, s.desk_f_tmax = [], [], 0, cl.TRIES_ANY_MAX
+    s.desk_f_status, s.desk_f_city = [], []
+    for k in ("desk_f_tmin", "desk_f_tmax"):      # removed, not set: the boxes then come back at their own starting values (0 and 99)
+        s.pop(k, None)
     for k, _ in cl.FILTER_TOGGLES:
         s[f"desk_f_{k}"] = False
 
@@ -186,11 +188,12 @@ def filter_menu(d):
     st.multiselect("Status", statuses, key="desk_f_status", format_func=lambda s: f"{s} ({counts.get(s, 0)})", placeholder="Any status")
     cities = sorted({r["city"] for r in d.rows if r.get("city")})
     st.multiselect("City", cities, key="desk_f_city", placeholder="Any city")
-    st.session_state.setdefault("desk_f_tmin", 0)
-    st.session_state.setdefault("desk_f_tmax", cl.TRIES_ANY_MAX)
+    # The starting values are given to the boxes themselves (value=), not put in session state first. With only session state,
+    # the browser could draw "Tries up to" at its own default of 0 when the menu first opened and send 0 back: the list then
+    # quietly shrank to people with 0 tries (seen twice on the test app, 2026-12-06).
     lo, hi = st.columns(2)
-    lo.number_input("Tries from", 0, cl.TRIES_ANY_MAX, key="desk_f_tmin")
-    hi.number_input("Tries up to", 0, cl.TRIES_ANY_MAX, key="desk_f_tmax", help=f"{cl.TRIES_ANY_MAX} means no limit")
+    lo.number_input("Tries from", 0, cl.TRIES_ANY_MAX, value=0, key="desk_f_tmin")
+    hi.number_input("Tries up to", 0, cl.TRIES_ANY_MAX, value=cl.TRIES_ANY_MAX, key="desk_f_tmax", help=f"{cl.TRIES_ANY_MAX} means no limit")
     for k, label in cl.FILTER_TOGGLES:
         st.toggle(label, key=f"desk_f_{k}")
     st.button("Clear filters", key="desk-f-clear", type="tertiary", on_click=clear_filters)
