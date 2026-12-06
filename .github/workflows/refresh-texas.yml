@@ -1,0 +1,29 @@
+name: Refresh Texas public records
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 10 1 * *'
+permissions:
+  contents: write
+concurrency:
+  group: public-record-publishing
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and validate source records
+        run: python scripts/update_data.py --download-dir "$RUNNER_TEMP/station-records"
+      - name: Publish validated dataset
+        run: |
+          git add data/dataset.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'Station Prospects refresh'
+          git config user.email 'station-prospects@users.noreply.github.com'
+          git commit -m 'Refresh Harris County prospect records'
+          git push

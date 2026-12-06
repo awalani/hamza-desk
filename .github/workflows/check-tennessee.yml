@@ -1,0 +1,33 @@
+name: Check Tennessee official download
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests openpyxl
+      - name: Fetch official Tennessee workbooks
+        run: |
+          mkdir tn-source
+          python - <<'PY'
+          import requests, pathlib, openpyxl, json, datetime
+          for kind in ['facilities','owners']:
+              url=f'https://www.tn.gov/content/dam/tn/environment/ust/doc/data/ust_all-tn-{kind}.xlsx'
+              response=requests.get(url,timeout=90)
+              response.raise_for_status()
+              path=pathlib.Path('tn-source')/(kind+'.xlsx')
+              path.write_bytes(response.content)
+              book=openpyxl.load_workbook(path,read_only=True,data_only=True)
+              print(kind,book.active.max_row,list(book.active.values)[:3])
+          pathlib.Path('tn-source/retrieved.json').write_text(json.dumps({'retrieved_at':datetime.datetime.now(datetime.timezone.utc).isoformat()}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tn-official-source
+          path: tn-source/

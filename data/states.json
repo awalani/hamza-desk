@@ -1,0 +1,72 @@
+{
+  "TX": {
+    "code": "TX",
+    "name": "Texas",
+    "agency": "TCEQ",
+    "fuel_url": "https://www.tceq.texas.gov/agency/data/lookup-data/pst-datasets-records.html",
+    "status": "partial"
+  },
+  "TN": {
+    "code": "TN",
+    "name": "Tennessee",
+    "agency": "Tennessee Department of Environment & Conservation",
+    "fuel_url": "https://www.tn.gov/environment/ust/data-reports.html",
+    "status": "connected"
+  },
+  "GA": {
+    "code": "GA",
+    "name": "Georgia",
+    "agency": "Georgia Environmental Protection Division",
+    "fuel_url": "https://epd.georgia.gov/ust-data-and-reporting",
+    "status": "identified"
+  },
+  "AZ": {
+    "code": "AZ",
+    "name": "Arizona",
+    "agency": "Arizona Department of Environmental Quality",
+    "fuel_url": "https://azdeq.gov/ust/resources",
+    "status": "identified"
+  },
+  "NM": {
+    "code": "NM",
+    "name": "New Mexico",
+    "agency": "New Mexico Environment Department",
+    "fuel_url": "https://www.env.nm.gov/petroleum_storage_tank/",
+    "status": "identified"
+  },
+  "OK": {
+    "code": "OK",
+    "name": "Oklahoma",
+    "agency": "Oklahoma Corporation Commission",
+    "fuel_url": "https://oklahoma.gov/occ/news/news-feed/2025/oklahoma-corporation-commission-unveils-new-petroleum-storage-ta.html",
+    "status": "identified"
+  },
+  "AR": {
+    "code": "AR",
+    "name": "Arkansas",
+    "agency": "Arkansas Division of Environmental Quality",
+    "fuel_url": "https://adeq.state.ar.us/rst/",
+    "status": "identified"
+  },
+  "LA": {
+    "code": "LA",
+    "name": "Louisiana",
+    "agency": "Louisiana Department of Environmental Quality",
+    "fuel_url": "https://deq.louisiana.gov/page/edms",
+    "status": "identified"
+  },
+  "AL": {
+    "code": "AL",
+    "name": "Alabama",
+    "agency": "Alabama Department of Environmental Management",
+    "fuel_url": "https://adem.alabama.gov/waste/ust-compliance",
+    "status": "identified"
+  },
+  "MS": {
+    "code": "MS",
+    "name": "Mississippi",
+    "agency": "Mississippi Department of Environmental Quality",
+    "fuel_url": "https://www.mdeq.ms.gov/water/groundwater-assessment-and-remediation/underground-storage-tanks/musterweb/",
+    "status": "identified"
+  }
+}

@@ -1,0 +1,25 @@
+[theme]
+font = "sans-serif"
+baseRadius = "8px"
+buttonRadius = "8px"
+
+# Colours follow the Mac (Light or Dark). Same values as theme.py (BLUEPRINT_V3.md 8.1).
+[theme.light]
+primaryColor = "#0E7C6B"
+backgroundColor = "#F4F6F5"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14201D"
+borderColor = "#E2E7E5"
+
+[theme.dark]
+primaryColor = "#34C3AE"
+backgroundColor = "#0E1513"
+secondaryBackgroundColor = "#16201D"
+textColor = "#ECF2F0"
+borderColor = "#283632"
+
+[server]
+headless = true
+maxUploadSize = 20
+[browser]
+gatherUsageStats = false

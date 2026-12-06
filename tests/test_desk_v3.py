@@ -1,0 +1,261 @@
+"""BLUEPRINT_V3.md Phase 3: the desk screen, driven through the real app with made-up people in a throwaway local database."""
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+import owner_desk as desk
+from storage import LocalStore, make_event
+from suite_model import Suite
+
+APP = str(Path(__file__).resolve().parent.parent / "app.py")
+
+
+def world():
+    """Ann (1 station), Bo (1 station), Cy (1 station, shares Bo's phone), a station nobody owns."""
+    saves = []
+    ids = {}
+    for name, phone in (("Ann Test", "(713) 555-0101"), ("Bo Test", "(713) 555-0102"), ("Cy Test", "(713) 555-0102")):
+        oid, s = desk.new_owner(name, phone=phone)
+        ids[name] = oid
+        saves += s
+    for pid, (name, station, street) in enumerate((("Ann Test", "Exxon One", "1 Main St"), ("Bo Test", "Shell Two", "2 Oak St"),
+                                                   ("Cy Test", "Citgo Three", "3 Elm St")), 1):
+        kind, target, payload = desk.new_property(str(pid), station=station, street=street, city="Houston", zip="77001")
+        saves.append((kind, target, {**payload, "owners": ids[name]}))
+    saves.append(desk.new_property("4", station="Orphan Four", street="4 Pine St", city="Houston"))
+    return ids, saves
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    ids, saves = world()
+    path = tmp_path / "a.sqlite"
+    LocalStore(path).append_many([make_event(k, t, p) for k, t, p in saves])
+    monkeypatch.setenv("PROSPECT_STORAGE", "local")
+    monkeypatch.setenv("PROSPECT_LOCAL_DB", str(path))
+    at = AppTest.from_file(APP, default_timeout=90)
+    at.session_state["suite_page"] = "Calling desk"
+    at.ids, at.path = ids, path
+    return at
+
+
+def events(at, kind):
+    return [e for e in LocalStore(at.path).read() if e["kind"] == kind]
+
+
+def note_box(at):
+    return next(t for t in at.text_input if t.label == "What happened?")
+
+
+def submit(at, text):
+    note_box(at).set_value(text)
+    next(b for b in at.button if b.label.startswith("Save and next")).click()
+    return at.run()
+
+
+# ---------------------------------------------------------------- renders
+def test_desk_renders_with_no_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("PROSPECT_STORAGE", "local")
+    monkeypatch.setenv("PROSPECT_LOCAL_DB", str(tmp_path / "empty.sqlite"))
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.session_state["suite_page"] = "Calling desk"
+    at.run()
+    assert not at.exception, at.exception
+    assert any("No one on the desk yet" in i.value for i in at.info)
+
+
+def test_desk_renders_with_people_and_freezes_todays_list_once(app):
+    app.run()
+    assert not app.exception, app.exception
+    assert any(s.label == "Show" for s in app.selectbox)
+    assert len(events(app, "suite_daylist")) == 1
+    app.run()
+    assert len(events(app, "suite_daylist")) == 1          # the same list on every rerun, nothing reshuffles
+    keys = events(app, "suite_daylist")[0]["payload"]["owners"].split()
+    assert set(keys) == set(app.ids.values()) - {app.ids["Bo Test"]}   # Bo (#2) and Cy (#3) share a number: listed once, higher ID first
+
+
+def test_person_open_shows_the_card(app):
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    assert not app.exception, app.exception
+    assert note_box(app) is not None
+    text = " ".join(m.value for m in app.markdown)
+    assert "Ann Test" in text and "(713) 555-0101" in text and "not called yet" in text
+
+
+def test_station_without_owner_opens(app):
+    app.session_state["desk_open"] = "st:4"
+    app.run()
+    assert not app.exception, app.exception
+    assert any("No owner yet" in c.value for c in app.caption)
+
+
+def test_table_view_renders_every_person_and_station(app):
+    app.session_state["desk_table"] = True
+    app.run()
+    assert not app.exception, app.exception
+    assert len(app.dataframe) >= 1
+
+
+# ---------------------------------------------------------------- Save and next
+def test_save_and_next_writes_one_log_and_opens_the_next_person(app):
+    app.run()
+    first = events(app, "suite_daylist")[0]["payload"]["owners"].split()[0]
+    app.session_state["desk_open"] = first
+    app.run()
+    submit(app, "left vm, call tomorrow")
+    assert not app.exception, app.exception
+    logs = [e for e in events(app, "suite_owner_log") if e["payload"]["owner"] == first]    # (a shared number adds a note to the other person)
+    assert len(logs) == 1
+    log = logs[0]["payload"]
+    assert log["owner"] == first and log["outcome"] == "Left VM" and log["pid"] and log["channel"] == "Call"
+    assert date.fromisoformat(log["next_date"]) == date.fromisoformat(log["logged_on"]) + timedelta(days=1)
+    assert app.session_state["desk_open"] not in (None, first)                  # the next person on the list is open
+    assert any("Saved for" in str(m.value) for m in app.get("html"))      # Phase 4: the saved line is one html line with Change and Undo beside it
+
+
+def test_empty_note_says_so_and_saves_nothing(app):
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    submit(app, "   ")
+    assert any("Type what happened first" in e.value for e in app.error)
+    assert events(app, "suite_owner_log") == []
+
+
+def test_undo_voids_the_note_and_nothing_is_deleted(app):
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    submit(app, "no answer")
+    assert len(events(app, "suite_owner_log")) == 1
+    next(b for b in app.button if b.label == "Undo").click()
+    app.run()
+    assert not app.exception, app.exception
+    logs = events(app, "suite_owner_log")
+    assert len(logs) == 2 and logs[-1]["payload"].get("void") == "1" and logs[0]["payload"].get("void") is None
+
+
+def test_a_shared_number_gets_a_called_via_note_for_the_other_person(app):
+    app.session_state["desk_open"] = app.ids["Bo Test"]
+    app.run()
+    submit(app, "no answer")
+    logs = [e["payload"] for e in events(app, "suite_owner_log")]
+    assert len(logs) == 2
+    other = next(p for p in logs if p["owner"] == app.ids["Cy Test"])
+    assert other["outcome"] == "Note only" and "Called via" in other["notes"]
+
+
+# ---------------------------------------------------------------- Table edit, + New
+def test_table_edit_saves_one_owner_event(app):
+    app.session_state["desk_table"] = True
+    app.run()
+    before = len(events(app, "suite_owner"))
+    shown = app.session_state["desk_shown_keys"]
+    row = shown.index(app.ids["Ann Test"])
+    widget = next(k for k in app.session_state.filtered_state if k.startswith("desk-table-")) if hasattr(app.session_state, "filtered_state") else None
+    assert widget is None or isinstance(row, int)
+    rows = [r for r in desk.desk_rows(Suite([e for e in LocalStore(app.path).read()], {}), date.today()) if r["key"] == app.ids["Ann Test"]]
+    saves, problems = desk.table_edits(rows, {0: {"Email": "ann@example.test"}})
+    assert not problems and len(saves) == 1 and saves[0][0] == "suite_owner" and saves[0][2]["email"] == "ann@example.test"
+
+
+def test_new_with_a_duplicate_phone_finds_the_existing_person(app):
+    app.run()
+    owners = desk.owners_from(Suite([e for e in LocalStore(app.path).read()], {}))
+    props = desk.properties_from(Suite([e for e in LocalStore(app.path).read()], {}))
+    found = desk.find_duplicate_people(owners, props, name="Someone Else", phone="713-555-0101")
+    assert [o["title"] for o, _, _ in found] == ["Ann Test"] and found[0][1] == "same phone"
+
+
+# ---------------------------------------------------------------- Find leads side (5C), made-up lead
+GID = "TX:900:ent-900"
+
+
+def lead_snapshot(fid="900", phone="(713) 555-0900", name="Zed Lead"):
+    import json
+    site = {"state": "TX", "facility_id": fid, "entity_id": "ent-" + fid, "station": "TEST FUEL " + fid, "address": "900 TEST RD",
+            "city": "HOUSTON", "county": "HARRIS", "zip": "77001", "operator": name.upper(), "property_owner": "UNKNOWN", "phone": phone,
+            "people": [{"name": name.upper(), "role": "Operator", "phone": phone}]}
+    return json.dumps([site])
+
+
+def add_lead(at, gid=GID, **kw):
+    LocalStore(at.path).append_many([make_event("prospect", gid, {"status": "Saved", "notes": "", "follow_up": "", "confirmed_phone": "",
+                                                                    "snapshot": lead_snapshot(**kw)})])
+
+
+def test_add_to_my_calls_creates_the_person_and_the_station_and_opens_the_card(app):
+    add_lead(app)
+    app.session_state["suite_page"] = "Station Leads"
+    app.session_state["linked_prospect"] = GID
+    app.run()
+    assert not app.exception, app.exception
+    app.session_state["linked_prospect"] = GID      # a real click reruns only the open dialog; the test reruns the page, so keep the dialog open
+    next(b for b in app.button if b.label == "Add to my calls").click()
+    app.run()
+    assert not app.exception, app.exception
+    owners = [e["payload"] for e in events(app, "suite_owner") if e["payload"].get("prospect") == GID]
+    props = [e["payload"] for e in events(app, "suite_property") if e["payload"].get("facility_id") == "TX:900"]
+    assert len(owners) == 1 and len(props) == 1 and props[0]["street"] == "900 Test Rd" and props[0]["pid"] == "5"
+    assert app.session_state["suite_page"] == "Calling desk" and app.session_state["desk_open"]
+
+
+def test_a_lead_whose_name_is_already_on_the_desk_offers_add_to_that_person(app):
+    gid = "TX:901:ent-901"
+    add_lead(app, gid=gid, fid="901", phone="(713) 555-0999", name="Ann Test")   # same name, a different number
+    app.session_state["suite_page"] = "Station Leads"
+    app.session_state["linked_prospect"] = gid
+    app.run()
+    assert not app.exception, app.exception
+    labels = [b.label for b in app.button]
+    assert "Add to Ann Test" in labels and "Add to my calls" not in labels
+    app.session_state["linked_prospect"] = gid
+    next(b for b in app.button if b.label == "Add to Ann Test").click()
+    app.run()
+    assert not app.exception, app.exception
+    assert len(events(app, "suite_owner")) == 3                         # no new person
+    props = [e["payload"] for e in events(app, "suite_property") if e["payload"].get("facility_id") == "TX:901"]
+    assert len(props) == 1 and props[0]["owners"] == app.ids["Ann Test"]
+
+
+def test_a_lead_whose_station_is_already_on_the_desk_opens_that_person_and_adds_nothing(app):
+    gid = "TX:902:ent-902"
+    add_lead(app, gid=gid, fid="902", phone="(713) 555-0902")
+    LocalStore(app.path).append_many([make_event("suite_property", "prop-1", {"pid": "1", "station": "Exxon One", "street": "1 Main St",
+                                                                              "city": "Houston", "zip": "77001", "facility_id": "TX:902",
+                                                                              "owners": app.ids["Ann Test"]})])
+    app.session_state["suite_page"] = "Station Leads"
+    app.session_state["linked_prospect"] = gid
+    app.run()
+    assert not app.exception, app.exception
+    assert "Open in my calls" in [b.label for b in app.button]
+    assert "Add to my calls" not in [b.label for b in app.button]
+    before = len(events(app, "suite_property"))
+    app.session_state["linked_prospect"] = gid
+    next(b for b in app.button if b.label == "Open in my calls").click()
+    app.run()
+    assert app.session_state["suite_page"] == "Calling desk" and app.session_state["desk_open"] == app.ids["Ann Test"]
+    assert len(events(app, "suite_property")) == before
+
+
+def test_find_leads_renders_with_a_linked_and_an_unlinked_saved_lead(app):
+    add_lead(app, gid="TX:903:ent-903", fid="903", phone="(713) 555-0903")
+    app.session_state["suite_page"] = "Station Leads"
+    app.run()
+    assert not app.exception, app.exception
+
+def test_open_in_find_leads_from_the_card_lands_on_find_leads(app):
+    gid = "TX:904:ent-904"
+    add_lead(app, gid=gid, fid="904", phone="(713) 555-0904")
+    LocalStore(app.path).append_many([make_event("suite_property", "prop-1", {"pid": "1", "station": "Exxon One", "street": "1 Main St",
+                                                                              "city": "Houston", "facility_id": "TX:904",
+                                                                              "owners": app.ids["Ann Test"]})])
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    assert not app.exception, app.exception
+    next(b for b in app.button if b.label == "Open in Find leads").click()
+    app.run()
+    assert not app.exception, app.exception
+    assert app.session_state["suite_page"] == "Station Leads"

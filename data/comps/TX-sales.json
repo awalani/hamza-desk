@@ -1,0 +1,25 @@
+{
+  "84525": {
+    "address_stamp": "4d583eab3f993549",
+    "kind": "Closed sale",
+    "sale_price": 5425000,
+    "announced": "2022-06-28",
+    "scope": "Net-leased real estate",
+    "source": "https://bluewestcapital.com/news/blue-west-capital-arranges-sale-of-single-tenant-quiktrip-in-dallas-fort-worth-msa/",
+    "source_label": "Blue West Capital closing announcement",
+    "note": "Single-tenant QuikTrip property. Exact closing date was not published."
+  },
+  "94341": {
+    "address_stamp": "4119b087a9ea40bb",
+    "kind": "Closed sale",
+    "sale_price": 7330000,
+    "announced": "2026-08-24",
+    "scope": "Real estate",
+    "land_sqft": 84506,
+    "building_sqft": 4874,
+    "year_built": 2025,
+    "source": "https://www.marcusmillichap.com/news-events/press/2026/08/8-24-26-7-eleven",
+    "source_label": "Marcus & Millichap closing announcement",
+    "note": "7-Eleven occupied the property. Exact closing date was not published."
+  }
+}
