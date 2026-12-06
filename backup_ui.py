@@ -23,8 +23,15 @@ def render_backup(events, store):
                 st.caption(f"{len(missing)} history entries to restore. Existing saves are retained; repeated restores skip entries already present.")
                 if missing and st.button("Restore missing history"):
                     store.append_many(missing)
+                    note = ""
+                    try:     # today's list may have been frozen before these tallies and notes were here
+                        import desk_v3
+                        stamp = suite_model.now()
+                        note = desk_v3.rebuild_after_restore(store, stamp.date(), stamp)
+                    except Exception:
+                        note = "Today's list could not be rebuilt just now. Use ⋯ › Rebuild today's list on the Calling desk."
                     sheet_copy.request(store, suite_model.now().date())
-                    st.session_state.flash = "History restored."
+                    st.session_state.flash = " ".join(["History restored.", note]).strip()
                     st.session_state.desk_board_dirty = True
                     st.rerun()
             except (ValueError, TypeError, KeyError):

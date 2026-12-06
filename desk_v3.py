@@ -20,7 +20,8 @@ import theme
 import app_help
 from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, STAGES
 
-EMPTY_FRAME_COLUMNS = [" ", "Name", "Station", "Tries", "Next", "Flags"]
+TODAY = "Today's calls"
+EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Station", "Flags"]
 
 
 @st.cache_resource(show_spinner=False)
@@ -137,10 +138,12 @@ def top_bar(d):
 def _top_bar(d):
     left, show, tab, new, more = st.columns([5, 3, 1.2, 1.2, 0.8], vertical_alignment="bottom")
     left.text_input("Search", key="desk_q", placeholder="Search name, station, phone, street, note, #ID", label_visibility="collapsed")
-    options = [*cl.SHOW_CHOICES, *[s for s in OWNER_STATUSES if s in desk.STATUS_COLORS]]
     count = len(cl.todays_calls(d.rows, d.frozen, d.today, d.prefs, d.bands)[0])
-    show.selectbox("Show", options, key="desk_show", label_visibility="collapsed",
-                   format_func=lambda x: f"Today's calls ({count})" if x == "Today's calls" else x)
+    # The count is part of the option text itself: a label made by format_func kept its old number after Rebuild (it is not part of what Streamlit compares).
+    options = [f"{TODAY} ({count})", *[c for c in cl.SHOW_CHOICES if c != TODAY], *[s for s in OWNER_STATUSES if s in desk.STATUS_COLORS]]
+    if str(st.session_state.get("desk_show") or TODAY).startswith(TODAY):
+        st.session_state.desk_show = options[0]
+    show.selectbox("Show", options, key="desk_show", label_visibility="collapsed")
     tab.toggle("Table", key="desk_table")
     if new.button("+ New", key="desk-new", width="stretch"):
         new_dialog(d)
@@ -148,9 +151,15 @@ def _top_bar(d):
         list_menu(d)
 
 
+def show_choice():
+    """The Show picker without the count: "Today's calls (60)" is just "Today's calls"."""
+    value = str(st.session_state.get("desk_show") or TODAY)
+    return TODAY if value.startswith(TODAY) else value
+
+
 def shown_rows(d):
     query = (st.session_state.get("desk_q") or "").strip()
-    show = st.session_state.get("desk_show") or "Today's calls"
+    show = show_choice()
     deal_owners = {x.get("owner") for x in d.suite.by("deal").values()}
     rows = cl.show_rows(d.rows, show, d.today, d.prefs, d.frozen, d.bands, deal_owners)
     if query:
@@ -184,7 +193,7 @@ def progress_line(d):
 @st.fragment
 def desk_body(d, shown):
     with st.container(key="desk3_cols_open" if st.session_state.get("desk_open") in d.by_key else "desk3_cols"):   # phone: card first once one is open
-        list_col, card_col = st.columns([2, 3], gap="large")
+        list_col, card_col = st.columns([5, 7], gap="large")
         with list_col:
             list_view(d, shown)
         with card_col:
@@ -225,12 +234,14 @@ def list_view(d, shown):
         st.info("No one on the desk yet. Press + New to add the first station." if not d.rows else "Nothing here. Change Show above, or press + New.")
         return
     event = st.dataframe(frame.style.apply(paint, axis=1), hide_index=True, width="stretch", height=grid_height,
-                         column_config={" ": st.column_config.Column(" ", width=14)}, on_select="rerun", selection_mode="single-row", key=f"desk-list-{st.session_state.get('desk_ver', 0)}")
+                         column_config={" ": st.column_config.Column(" ", width=14), "Name": st.column_config.Column("Name", width=150),
+                                        "Tries": st.column_config.Column("Tries", width=70), "Next": st.column_config.Column("Next", width=80),
+                                        "Station": st.column_config.Column("Station", width=160)}, on_select="rerun", selection_mode="single-row", key=f"desk-list-{st.session_state.get('desk_ver', 0)}")
     picked = event.selection.rows if event and event.selection else []
     if picked:
         open_key(shown[picked[0]]["key"])
         st.rerun(scope="fragment")      # only the desk reruns, not the top bar or other pages
-    if st.session_state.get("desk_show", "Today's calls") == "Today's calls" and d.frozen is not None:
+    if show_choice() == TODAY and d.frozen is not None:
         more, csv = st.columns(2)
         if more.button("Add 10 more", key="desk-more", type="tertiary"):
             try:
@@ -623,6 +634,28 @@ def create_station(d, f, owner_id):
     for key in ("desk_new_dup", "desk_new_force"):
         st.session_state.pop(key, None)
     save_all(d.write_many, saves, f"Added station #{pid}.", after=lambda: (open_key(opens), st.session_state.update(desk_q_clear=True)))
+
+
+def rebuild_after_restore(store, today, now):
+    """After a history restore (BLUEPRINT_V3.md 13 step 5): the first open of the day may have frozen today's list before the
+    restored tallies and notes were there. If nothing on today's list is done yet, build it again from the restored history and
+    return the sentence to show; otherwise (or with no list yet) leave it alone and return ''. The old list stays in history."""
+    from core import latest
+    from storage import make_event, missing_backup_events
+    from suite_model import Suite
+    events = sorted(store.read(), key=lambda e: datetime.fromisoformat(e["created_at"]))
+    history = latest(events)
+    d = Desk(Suite(events, history), None, today, now, history, store)
+    if d.frozen is None or not d.rows:
+        return ""
+    listed, _ = cl.todays_calls(d.rows, d.frozen, d.today, d.prefs, d.bands)
+    if cl.progress(d.rows, listed, d.today)["done"]:
+        return ""
+    kind, target, payload = cl.build_daylist(d.rows, d.today, d.now, d.prefs, d.bands, d.suite, rebuild=True)
+    event = make_event(kind, target, payload)
+    missing_backup_events([event], [])
+    store.append(event)
+    return f"Today's list was rebuilt from the restored history: {len(payload['owners'].split())} people (nothing on it was done yet)."
 
 
 def list_menu(d):

@@ -259,3 +259,70 @@ def test_open_in_find_leads_from_the_card_lands_on_find_leads(app):
     app.run()
     assert not app.exception, app.exception
     assert app.session_state["suite_page"] == "Station Leads"
+
+
+# ---------------------------------------------------------------- after the launch-day check (list width, restore, Rebuild)
+def old_list(app, owners):
+    """Today's list as the first open before the restores would have frozen it."""
+    from suite_model import now
+    stamp = now()
+    LocalStore(app.path).append(make_event("suite_daylist", stamp.date().isoformat(),
+                                           {"owners": " ".join(owners), "size": str(len(owners)), "built_at": stamp.isoformat()}))
+
+
+def test_the_list_shows_status_name_tries_next_then_station_and_gets_five_sevenths_of_the_width(app):
+    import desk_v3
+    assert desk_v3.EMPTY_FRAME_COLUMNS == [" ", "Name", "Tries", "Next", "Station", "Flags"]
+    app.run()
+    assert not app.exception, app.exception
+    assert list(app.dataframe[0].value.columns) == desk_v3.EMPTY_FRAME_COLUMNS
+    assert "[5, 7]" in Path(desk_v3.__file__).read_text(encoding="utf-8")
+
+
+def test_rebuild_updates_the_show_label_the_list_and_the_progress_line_in_the_same_run(app):
+    old_list(app, [app.ids["Ann Test"]])
+    app.run()
+    show = next(s for s in app.selectbox if s.label == "Show")
+    assert show.options[0] == "Today's calls (1)" and "0 / 1 done" in " ".join(m.value for m in app.markdown)
+    next(b for b in app.button if b.label == "Rebuild today's list").click().run()
+    assert not app.exception, app.exception
+    show = next(s for s in app.selectbox if s.label == "Show")
+    assert show.options[0] == "Today's calls (2)" and show.value == "Today's calls (2)"
+    assert "0 / 2 done" in " ".join(m.value for m in app.markdown)
+    assert len(app.dataframe[0].value) == 2
+
+
+def test_choosing_another_show_survives_a_changing_count(app):
+    old_list(app, [app.ids["Ann Test"]])
+    app.run()
+    next(s for s in app.selectbox if s.label == "Show").select("All").run()
+    assert next(s for s in app.selectbox if s.label == "Show").value == "All" and len(app.dataframe[0].value) == 4
+
+
+def test_a_restore_rebuilds_todays_list_when_nothing_on_it_is_done(app):
+    import desk_v3
+    from suite_model import now
+    old_list(app, [app.ids["Ann Test"]])
+    store = LocalStore(app.path)
+    stamp = now()
+    text = desk_v3.rebuild_after_restore(store, stamp.date(), stamp)
+    assert text.startswith("Today's list was rebuilt from the restored history: 2 people")
+    lists = events(app, "suite_daylist")
+    assert len(lists) == 2 and len(lists[-1]["payload"]["owners"].split()) == 2       # a new version; the old one stays
+    app.run()
+    assert next(s for s in app.selectbox if s.label == "Show").options[0] == "Today's calls (2)"
+
+
+def test_a_restore_leaves_a_list_alone_when_something_on_it_is_done_or_there_is_none(app):
+    import desk_v3
+    from suite_model import now
+    stamp = now()
+    store = LocalStore(app.path)
+    assert desk_v3.rebuild_after_restore(store, stamp.date(), stamp) == "" and not events(app, "suite_daylist")   # nothing frozen yet
+    app.run()
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    submit(app, "left vm")
+    before = len(events(app, "suite_daylist"))
+    assert desk_v3.rebuild_after_restore(store, stamp.date(), stamp) == ""
+    assert len(events(app, "suite_daylist")) == before
