@@ -169,3 +169,29 @@ def test_a_note_that_says_nothing_xN_counts_when_the_outcome_cell_has_nothing_to
     assert t({"raw": "nothing x1", "text": "nothing x3"})["nothing"] == 1
     assert t({"raw": "check db", "text": "says nothing"})["tries"] == 0                  # no xN, no count
     assert t({"raw": "", "text": ""})["tries"] == 0 and t({})["tries"] == 0
+
+
+def test_tally_ids_are_versioned_so_v2_restores_over_v1_and_the_new_numbers_win(built, tmp_path):
+    import uuid
+    from datetime import datetime
+    _, stats, _ = built
+    v2 = stats["tally_events"]
+    v1 = []
+    for e in v2:                                         # what the first tallies file looked like: the old id and the old time
+        old = dict(e, event_id=str(uuid.uuid5(imp.NS, "baseline:" + e["payload"]["owner"])),
+                   created_at=(imp.BASE + imp.timedelta(seconds=100000)).isoformat(), payload=dict(e["payload"], tries="99"))
+        v1.append(old)
+    assert all(a["event_id"] != b["event_id"] for a, b in zip(v1, v2))
+    assert all(datetime.fromisoformat(a["created_at"]) < datetime.fromisoformat(b["created_at"]) for a, b in zip(v1, v2))
+    assert all(e["target"] == f"base-{e['payload']['owner']}" for e in v2)           # same target: the latest per person wins
+    store = LocalStore(tmp_path / "v.sqlite")
+    owners = [e for e in built[0] if e["kind"] == "suite_owner"]
+    store.append_many(owners)
+    assert store.append_many(v1) == len(v1)
+    assert store.append_many(v2) == len(v2)                                         # restores as new events, not refused
+    assert store.append_many(v2) == 0
+    import tries as dials
+    from suite_model import Suite
+    events = sorted(store.read(), key=lambda e: e["created_at"])
+    got = dials.baselines_from(Suite(events, {}))
+    assert {o: b["tries"] for o, b in got.items()} == {e["payload"]["owner"]: int(e["payload"]["tries"]) for e in v2}

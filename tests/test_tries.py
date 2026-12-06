@@ -153,3 +153,19 @@ def test_a_contact_in_his_tally_adds_no_attempt():
     oid, saves = person(tries=0, reached=1)
     info = info_for(saves, oid)
     assert info["total"] == 0 and info["reached"]
+
+
+def test_a_newer_baseline_for_the_same_person_replaces_the_older_one_and_only_the_latest_is_read():
+    # tallies v2 over tallies v1: same target, new event id, later time. Only the latest record per person counts.
+    oid, saves = desk.new_owner("Tri Es", phone="(713) 555-0111")
+    old = make_event("suite_baseline", f"base-{oid}", {"owner": oid, "tries": "4", "vm": "3", "no_answer": "1", "reached": "1"})
+    new = make_event("suite_baseline", f"base-{oid}", {"owner": oid, "tries": "3", "vm": "3", "reached": "1"})
+    old["created_at"], new["created_at"] = "2026-12-06T03:46:40+00:00", "2026-12-06T06:30:00+00:00"
+    assert old["event_id"] != new["event_id"]
+    base = [make_event(k, t, p) for k, t, p in saves]
+    for order in ([old, new], [new, old]):                       # however the Sheet lists them, time decides
+        events = sorted(base + order, key=lambda e: e["created_at"])
+        missing_backup_events(events, [])
+        suite = Suite(events, {})
+        info = dials.tries_of(desk.owners_from(suite)[oid], dials.baselines_from(suite)[oid])
+        assert info["total"] == 3 and info["vm"] == 3 and info["no_answer"] == 0 and info["nothing"] == 0 and info["reached"]
