@@ -171,9 +171,9 @@ def test_the_stylesheet_is_short_and_has_both_modes():
     assert "[theme.light]" in toml and "[theme.dark]" in toml
 
 
-def test_what_can_i_type_lists_nothing_first_for_that_outcome_and_saves_it_as_nothing():
+def test_what_can_i_type_lists_nothing_first_for_its_own_outcome_and_no_answer_stays_separate():
     rows = {saves: typed for _, _, tbl in app_help.typing_tables() for typed, saves in tbl}
-    assert rows["Nothing"].split(", ")[0] == "nothing"
-    assert shorthand.OUTCOME_EXAMPLES[("No answer", "Call")][0] == "nothing"
+    assert rows["Nothing"].split(", ")[0] == "nothing" and rows["No answer"].split(", ")[0] == "no answer"
+    assert "nothing" not in rows["No answer"].split(", ")
     assert shorthand.read_note("nothing", {"nothing_count": 2}, TODAY).summary.startswith("Nothing (3rd)")
-    assert shorthand.read_note("nothing", {}, TODAY).outcome == "No answer"
+    assert shorthand.read_note("nothing", {}, TODAY).outcome == "Nothing" and shorthand.read_note("rang out", {}, TODAY).outcome == "No answer"

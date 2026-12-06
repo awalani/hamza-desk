@@ -36,25 +36,29 @@ def test_no_history_means_zero_tries_and_never():
 
 
 def test_excel_tally_is_the_starting_point_and_has_no_dates():
-    oid, saves = person(tries=6, vm=4, vm_full=1, no_answer=1, excel_outcome="left vm x4, full vm, nothing")
+    oid, saves = person(tries=6, vm=4, vm_full=1, nothing=1, excel_outcome="left vm x4, full vm, nothing")
     info = info_for(saves, oid)
-    assert info["total"] == 6 and info["vm"] == 4 and info["vm_full"] == 1 and info["no_answer"] == 1
+    assert info["total"] == 6 and info["vm"] == 4 and info["vm_full"] == 1 and info["nothing"] == 1 and info["no_answer"] == 0
     assert info["before_app"] and info["last_tried"] == "" and dials.last_tried_text(info, TODAY) == "before Dec 2026"
     assert dials.tries_line(info, TODAY) == "6 tries · 4 VM · 1 VM full · 1 nothing · last before Dec 2026 · never reached"
+    o2, s2 = person(tries=6, vm=3, nothing=2, no_answer=1)
+    both = info_for(s2, o2)
+    assert dials.tries_line(both, TODAY).startswith("6 tries · 3 VM · 2 nothing · 1 no answer")
 
 
 def test_every_app_logged_try_adds_exactly_one_and_non_tries_add_none():
     oid, saves = person(tries=3, vm=3)
-    for n, (outcome, ch) in enumerate([("Left VM", "Call"), ("VM full", "Call"), ("No voicemail", "Call"), ("No answer", "Call"),
+    for n, (outcome, ch) in enumerate([("Left VM", "Call"), ("VM full", "Call"), ("No voicemail", "Call"), ("Nothing", "Call"), ("No answer", "Call"), ("Talked", "Call"),
                                        ("Wrong number", "Call"), ("Reached wrong person", "Call"), ("Note only", "Email"),
                                        ("Note only", "Text"), ("Note only", "")]):
         owner = desk.owners_from(build(saves))[oid]
         saves += desk.log_call(owner, outcome, f"n{n}", "", None, "", date(2026, 12, 1 + n), channel=ch)
     info = info_for(saves, oid)
-    assert info["total"] == 3 + 6 and info["app_tries"] == 6
-    assert (info["vm"], info["vm_full"], info["no_vm"], info["no_answer"], info["other"]) == (4, 1, 1, 1, 2)
-    assert not info["reached"] and not info["before_app"]
-    assert info["last_tried"] == "2026-12-06"                      # newest TRY (the 6th); the later notes are not tries
+    # only unanswered dials count ("that number plus VM equals attempts"); a talk sets reached and adds nothing
+    assert info["total"] == 3 + 5 and info["app_tries"] == 5
+    assert (info["vm"], info["vm_full"], info["no_vm"], info["nothing"], info["no_answer"], info["other"]) == (4, 1, 1, 1, 1, 0)
+    assert info["reached"] and not info["before_app"]
+    assert info["last_tried"] == "2026-12-05"                      # newest counted dial (the 5th); the talk and the later notes are not tries
 
 
 def test_xn_in_a_note_never_adds_n_tries():
@@ -133,3 +137,19 @@ def test_rows_carry_the_tries():
     oid, saves = person(tries=4, vm=4)
     row = {r["key"]: r for r in desk.desk_rows(build(saves), TODAY)}[oid]
     assert row["calls"] == 4 and row["tries"]["vm"] == 4
+
+
+def test_a_person_he_talked_to_reads_talked_before_and_a_talk_adds_no_try():
+    oid, saves = person(tries=3, vm=2, nothing=1, reached=1)
+    assert dials.tries_line(info_for(saves, oid), TODAY).startswith("3 tries · 2 VM · 1 nothing · last before Dec 2026 · talked before")
+    oid, saves = person()
+    owner = desk.owners_from(build(saves))[oid]
+    saves += desk.log_call(owner, "Talked", "spoke", "", None, "", TODAY)
+    info = info_for(saves, oid)
+    assert info["total"] == 0 and info["reached"] and dials.tries_line(info, TODAY) == "0 tries · talked before"
+
+
+def test_a_contact_in_his_tally_adds_no_attempt():
+    oid, saves = person(tries=0, reached=1)
+    info = info_for(saves, oid)
+    assert info["total"] == 0 and info["reached"]

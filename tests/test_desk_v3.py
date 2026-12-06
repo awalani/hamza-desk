@@ -329,18 +329,31 @@ def test_a_restore_leaves_a_list_alone_when_something_on_it_is_done_or_there_is_
 
 
 # ---------------------------------------------------------------- his word is "nothing"
-def test_nothing_is_shown_but_no_answer_is_what_is_saved(app):
+def test_nothing_is_its_own_outcome_and_no_answer_is_not_nothing(app):
     app.session_state["desk_open"] = app.ids["Ann Test"]
     app.run()
     submit(app, "nothing")
-    log = events(app, "suite_owner_log")[-1]["payload"]
-    assert log["outcome"] == "No answer"                                                # the stored word never changes
-    assert app.session_state["desk_saved"]["summary"].startswith("Nothing (1st)") and "No answer" not in app.session_state["desk_saved"]["summary"]
+    assert events(app, "suite_owner_log")[-1]["payload"]["outcome"] == "Nothing"
+    assert app.session_state["desk_saved"]["summary"].startswith("Nothing (1st)")
     app.session_state["desk_open"] = app.ids["Ann Test"]
     app.run()
-    shown = " ".join(m.value for m in app.markdown)
-    assert "1 nothing" in shown and "No answer" not in shown
+    assert "1 nothing" in " ".join(m.value for m in app.markdown)
+    submit(app, "no answer")
+    assert events(app, "suite_owner_log")[-1]["payload"]["outcome"] == "No answer"
+    assert app.session_state["desk_saved"]["summary"].startswith("No answer")
 
+
+def test_three_nothings_on_one_number_say_so_and_show_the_other_number_first(app):
+    oid = app.ids["Ann Test"]
+    store = LocalStore(app.path)
+    store.append(make_event("suite_phone", "ph-extra", {"owner": oid, "number": "7135550199", "state": "Works"}))
+    for i in range(3):
+        store.append(make_event("suite_owner_log", f"log-nn{i}", {"owner": oid, "outcome": "Nothing", "logged_on": f"2026-12-0{i + 1}", "number": "(713) 555-0101"}))
+    app.session_state["desk_open"] = oid
+    app.run()
+    assert "Nothing 3 times — this number may not ring. Try the other number or check it." in [c.value for c in app.caption]
+    text = " ".join(m.value for m in app.markdown)
+    assert "3 tries" in text and "3 nothing" in text
 
 def test_the_nothing_column_shows_in_table_view_only_when_it_has_data(app):
     app.session_state["desk_table"] = True
@@ -349,7 +362,7 @@ def test_the_nothing_column_shows_in_table_view_only_when_it_has_data(app):
 
 
 def test_the_nothing_column_shows_when_someone_has_a_nothing_try(app):
-    LocalStore(app.path).append(make_event("suite_owner_log", "log-n1", {"owner": app.ids["Ann Test"], "outcome": "No answer", "logged_on": "2026-12-05"}))
+    LocalStore(app.path).append(make_event("suite_owner_log", "log-n1", {"owner": app.ids["Ann Test"], "outcome": "Nothing", "logged_on": "2026-12-05"}))
     app.session_state["desk_table"] = True
     app.session_state["desk_show"] = "All"
     app.run()

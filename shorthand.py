@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 # Outcomes that are exactly one try (section 6 "Tries"). Note only, Email and Text are not tries.
-TRY_OUTCOMES = ("Left VM", "VM full", "No voicemail", "No answer", "Wrong number", "Reached wrong person", "Talked")
+TRY_OUTCOMES = ("Left VM", "VM full", "No voicemail", "Nothing", "No answer", "Wrong number", "Reached wrong person", "Talked")
 
 WEEKDAYS = {"mon": 0, "monday": 0, "tue": 1, "tues": 1, "tuesday": 1, "wed": 2, "weds": 2, "wednesday": 2,
             "thu": 3, "thur": 3, "thurs": 3, "thursday": 3, "fri": 4, "friday": 4, "sat": 5, "saturday": 5,
@@ -58,7 +58,8 @@ OUTCOME_RULES = (
     ("VM full", r"\b(?:full\s+(?:vm|voicemail|voice\s*mail)|(?:vm|voicemail|voice\s*mail|mailbox|vm\s+box|voicemail\s+box)\s+(?:box\s+)?(?:is\s+)?full|mailbox\s+full)\b"),
     ("No voicemail", r"\b(?:no\s+(?:vm|voicemail|voice\s*mail)|(?:vm|voicemail)\s+(?:is\s+)?not\s+set\s*up|no\s+vm\s+set\s*up)\b"),
     ("Left VM", r"\b(?:vm|lvm|left\s+(?:a\s+)?(?:vm|voicemail|message|msg)|voicemail|voice\s*mail|left\s+message)\b"),
-    ("No answer", r"\b(?:nothing|no\s+answer|no\s+ans|didn'?t\s+(?:pick|answer)|no\s+pick\s*up|not\s+pick|rang\s+out|ringing|busy)\b"),
+    ("Nothing", r"\b(?:nothing(?:\s+happened)?|no\s+ring|didn'?t\s+ring|did\s+not\s+ring|didn'?t\s+go\s+through|did\s+not\s+go\s+through)\b"),
+    ("No answer", r"\b(?:no\s+answer|no\s+ans|didn'?t\s+(?:pick|answer)|no\s+pick\s*up|not\s+pick|rang\s+out|ringing|busy)\b"),
     ("Talked", r"\b(?:met|meeting|in\s+person|visited|stopped\s+by)\b", "Meeting"),
     ("Note only", r"\b(?:emailed|sent\s+(?:an?\s+)?email|e-?mailed)\b", "Email"),
     ("Note only", r"\b(?:texted|sent\s+(?:a\s+)?text|text(?:ed)?\s+him)\b", "Text"),
@@ -74,7 +75,8 @@ OUTCOME_EXAMPLES = {   # (outcome, channel) -> words
     ("VM full", "Call"): ("vm full", "mailbox full", "full voicemail"),
     ("No voicemail", "Call"): ("no vm", "no voicemail", "vm not set up"),
     ("Left VM", "Call"): ("vm", "lvm", "left message"),
-    ("No answer", "Call"): ("nothing", "no answer", "didn't pick up", "rang out", "busy"),
+    ("Nothing", "Call"): ("nothing", "no ring", "didn't ring", "didn't go through", "nothing happened"),
+    ("No answer", "Call"): ("no answer", "didn't pick up", "rang out", "busy"),
     ("Talked", "Meeting"): ("met", "visited", "stopped by"),
     ("Note only", "Email"): ("emailed", "sent email"),
     ("Note only", "Text"): ("texted", "sent a text"),
@@ -266,7 +268,7 @@ def read_note(text, owner, today):
     parts = [r.outcome if r.outcome != "Note only" or r.channel == "" else f"{r.channel} noted"]
     if r.outcome == "Left VM" and r.vm_count:
         parts[0] = f"Left VM ({_ordinal(r.vm_count)})"
-    if r.outcome == "No answer":      # his word is nothing; the stored outcome stays No answer
+    if r.outcome == "Nothing":      # a dial where nothing happened (no ring, did not go through)
         parts[0] = f"Nothing ({_ordinal(int(owner.get('nothing_count') or 0) + 1)})"
     if r.outcome == "Talked" and r.channel == "Meeting":
         parts[0] = "Met in person"

@@ -9,7 +9,7 @@ import uuid
 from collections import Counter
 from datetime import date, datetime, timedelta
 
-from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, ZONE, outcome_word
+from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, ZONE
 
 PHONE_ORDER = {state: i for i, state in enumerate(PHONE_STATES)}
 import theme as _theme
@@ -18,7 +18,7 @@ import theme as _theme
 STATUS_COLORS = {s: (v[0], "#FFFFFF" if s in ("Wrong number", "Don't call again") else "#000000") for s, v in _theme.STATUS.items()}
 STATUS_TINTS = {s: v[1] for s, v in _theme.STATUS.items()}  # the light pill background, a wash of the same hue for the rest of a row
 INACTIVE = {"Wrong number", "Don't call again"}
-CALL_OUTCOME_SET = {"Left VM", "Talked", "No answer", "Wrong number", "Reached wrong person", "VM full", "No voicemail"}
+CALL_OUTCOME_SET = {"Left VM", "Talked", "Nothing", "No answer", "Wrong number", "Reached wrong person", "VM full", "No voicemail"}
 WIN_STAGES = ("Meeting set", "Valuation sent", "Listing signed")
 DEAL_READY_STAGES = ("Interested", *WIN_STAGES)  # far enough along that a deal is worth opening
 PIPELINE = ("Conversation", "Interested", "Meeting set", "Valuation sent", "Listing signed")
@@ -233,7 +233,7 @@ def last_outcome(owner):
         return "No calls yet"
     entry = owner["log"][0]
     when = us_date(entry.get("logged_on", ""))
-    return outcome_word(entry['outcome']) + (f" · {when}" if when else "")
+    return f"{entry['outcome']}" + (f" · {when}" if when else "")
 
 
 # ---------------------------------------------------------------- saved leads
@@ -383,7 +383,7 @@ def suggest_next(outcome, vm_count, today):
         if vm_count + 1 >= 5:
             return today + timedelta(days=7), f"{vm_count + 1} voicemails so far. Try another number, or send a letter or text."
         return today + timedelta(days=3), "Call again in 3 days."
-    if outcome in ("No answer", "VM full", "No voicemail"):
+    if outcome in ("Nothing", "No answer", "VM full", "No voicemail"):
         return today + timedelta(days=2), "Try again in 2 days."
     if outcome == "Talked":
         return today + timedelta(days=7), "Follow up in a week."
@@ -948,7 +948,7 @@ def _row(suite, today, owner, stations, info, baseline):
     noted = next((e for e in log if (e.get("notes") or "").strip()), {})
     row.update(pid=", ".join(f"#{s['pid']}" for s in stations), pids=[s["pid"] for s in stations],
                station_label=station_label(stations, owner), station_count=len(stations),
-               last_call=max((e["logged_on"] for e in dated), default=""), calls=info["total"], nothing=info["no_answer"],
+               last_call=max((e["logged_on"] for e in dated), default=""), calls=info["total"], nothing=info["nothing"],
                last_note=(noted.get("notes", "") or "")[:200],
                last_updated=_last_updated(suite, owner) if owner else "",
                next_label=next_label(row["next_date"], today),
@@ -993,7 +993,7 @@ def board_rows(owners, today):
         rows.append({"values": [owner.get("title", ""), owner.get("station", ""), owner.get("status", ""), owner.get("stage", ""),
                                 pretty(working[0]) if working else "", "; ".join(pretty(n) for n in working[1:]),
                                 int(owner.get("vm_count") or 0), owner.get("next_step", ""), us_date(owner.get("next_date", "")),
-                                outcome_word(last.get("outcome", "")), (last.get("notes", "") or "")[:300], today.isoformat()],
+                                last.get("outcome", ""), (last.get("notes", "") or "")[:300], today.isoformat()],
                      "status": owner.get("status", ""), "late": late})
     return rows
 
@@ -1041,7 +1041,7 @@ def sheet_copy_tabs(suite, today):
     for owner in owners.values():
         for entry in owner["log"]:
             notes.append(({"values": [us_date(entry.get("logged_on", "")), entry.get("pid", ""), owner.get("title", ""),
-                                      outcome_word(entry.get("outcome", "")), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
+                                      entry.get("outcome", ""), entry.get("channel", "") or "Call", (entry.get("notes", "") or "")[:1000],
                                       us_date(entry.get("next_date", ""))],
                            "status": owner.get("status", ""), "late": False}, entry.get("logged_on", ""), entry.get("saved_at", "")))
     notes.sort(key=lambda n: (n[1], n[2]), reverse=True)    # newest first

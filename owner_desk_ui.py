@@ -5,7 +5,7 @@ from datetime import date
 import streamlit as st
 
 import owner_desk as desk
-from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, outcome_word
+from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES
 
 DESK_CSS = """
 <style>
@@ -557,7 +557,7 @@ def render_property(ctx, prop):
         st.caption("No calls or notes for this station yet.")
     for entry, owner in entries:
         with st.container(border=True):
-            head = f"**{html.escape(outcome_word(entry['outcome']))}** · {html.escape(owner.get('title', ''))}"
+            head = f"**{html.escape(entry['outcome'])}** · {html.escape(owner.get('title', ''))}"
             if when := desk.us_date(entry.get("logged_on", "")):
                 head += f" · {when}"
             st.markdown(head, unsafe_allow_html=True)
@@ -744,7 +744,7 @@ def render_history(owner):
         st.caption("No calls or notes yet.")
     for entry in owner["log"]:
         with st.container(border=True):
-            head = f"**{html.escape(outcome_word(entry['outcome']))}**"
+            head = f"**{html.escape(entry['outcome'])}**"
             if when := desk.us_date(entry.get("logged_on", "")):
                 head += f" · {when}"
             if entry.get("number"):
@@ -832,7 +832,7 @@ def render_results(ctx):
             st.caption("Your workbook had no dates, so these are totals, not weekly numbers.")
             for outcome in ("Left VM", "Talked", "No answer", "Reached wrong person", "Wrong number", "Note only"):
                 if before.get(outcome):
-                    st.write(f"{outcome_word(outcome)}: {before[outcome]}")
+                    st.write(f"{outcome}: {before[outcome]}")
 
 
 def render_results_page(suite, write_many, today, now, history, store):

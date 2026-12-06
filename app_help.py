@@ -7,7 +7,6 @@ import html
 import streamlit as st
 
 import shorthand
-from suite_model import outcome_word
 
 FIRST_DAY_NOTES = 3
 FIRST_DAY_LINE = "New desk: pick a name · type what happened · Save and next. Help is in ⋯."
@@ -41,7 +40,7 @@ def typing_tables():
     def saves_as(outcome, channel):
         if outcome == "Note only":
             return f"{channel} noted"
-        return "Met in person" if channel == "Meeting" else outcome_word(outcome)
+        return "Met in person" if channel == "Meeting" else outcome
     outcomes = [(saves_as(o, c), ", ".join(words)) for (o, c), words in shorthand.OUTCOME_EXAMPLES.items()]
     dates = list(shorthand.DATE_EXAMPLES.values())
     weekdays = ", ".join(w for w in shorthand.WEEKDAYS if len(w) == 3)

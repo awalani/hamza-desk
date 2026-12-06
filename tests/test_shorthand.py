@@ -54,10 +54,17 @@ def test_xn_sets_the_tally_and_never_adds_n_tries():
     assert r("left vm x6").is_try                        # still exactly one try (counted in tries.py)
 
 
-@pytest.mark.parametrize("text", ["nothing", "no answer", "didn't pick", "didnt pick up", "no pick up", "rang out", "busy", "nothing x2"])
+@pytest.mark.parametrize("text", ["no answer", "didn't pick", "didnt pick up", "no pick up", "rang out", "ringing", "busy"])
 def test_no_answer(text):
     x = r(text)
     assert x.outcome == "No answer" and x.is_try
+
+
+@pytest.mark.parametrize("text", ["nothing", "nothing x2", "no ring", "didn't ring", "didnt ring", "didn't go through", "didnt go through", "nothing happened"])
+def test_nothing_is_its_own_outcome(text):
+    # his word: he dialed and nothing happened (no ring, the call did not go through, or something else). Not "no answer".
+    x = r(text)
+    assert x.outcome == "Nothing" and x.is_try and x.channel == "Call"
 
 
 @pytest.mark.parametrize("text", ["met", "meeting", "in person", "visited him"])

@@ -202,7 +202,7 @@ def effectiveness(rows, results, enough=50):
         if not result:
             continue
         log = [e for e in (row.get("owner") or {}).get("log", []) if e.get("logged_on") and not e.get("void")]
-        dialed = [e for e in log if e.get("outcome") in ("Left VM", "VM full", "No voicemail", "No answer", "Wrong number", "Reached wrong person", "Talked")]
+        dialed = [e for e in log if e.get("outcome") in ("Left VM", "VM full", "No voicemail", "Nothing", "No answer", "Wrong number", "Reached wrong person", "Talked")]
         if not dialed:
             continue
         cell = table[result["band"]]

@@ -46,21 +46,13 @@ FIELDS = {
     "suite_owner_log": ("owner outcome notes next_step next_date number logged_on stage logged_at pid channel void"),
     "suite_goal": ("calls conversations meetings"),
     # v3 (BLUEPRINT_V3.md 7.1): his Excel tally per person, the frozen daily call list, and the call-list settings.
-    "suite_baseline": ("owner tries vm no_answer vm_full no_vm reached check_db uncertain flags excel_outcome"),
+    "suite_baseline": ("owner tries vm nothing no_answer vm_full no_vm reached check_db uncertain flags excel_outcome"),
     "suite_daylist": ("owners size built_at"),
     "suite_listprefs": ("daily tries_cap rest_days spacing_days order"),
 }
 OWNER_STATUSES = ("Lead", "Gold contact", "Contact soon", "Might be institutional", "Check database",
                   "Wrong number", "Don't call again")
-# Stored outcomes keep their names so history never changes; this is the word Hamza reads and types (his Excel says "nothing").
-OUTCOME_SHOWN = {"No answer": "Nothing"}
-
-
-def outcome_word(outcome):
-    return OUTCOME_SHOWN.get(outcome, outcome)
-
-
-CALL_OUTCOMES = ("Left VM", "Talked", "No answer", "Wrong number", "Reached wrong person", "Note only", "VM full", "No voicemail")
+CALL_OUTCOMES = ("Left VM", "Talked", "Nothing", "No answer", "Wrong number", "Reached wrong person", "Note only", "VM full", "No voicemail")
 LOG_CHANNELS = ("", "Call", "Meeting", "Email", "Text")
 LIST_ORDERS = ("Best chance", "Fewest tries", "Longest since last try")
 PHONE_STATES = ("Works", "Old", "Wrong")
@@ -123,7 +115,7 @@ def validate_suite(kind, payload):
         "suite_owner_log": {"outcome": CALL_OUTCOMES, "stage": ("", *OWNER_STAGES), "channel": LOG_CHANNELS, "void": ("", "1")},
         "suite_listprefs": {"order": LIST_ORDERS},
     }
-    whole = {"suite_baseline": ("tries", "vm", "no_answer", "vm_full", "no_vm", "reached", "check_db", "uncertain"),
+    whole = {"suite_baseline": ("tries", "vm", "nothing", "no_answer", "vm_full", "no_vm", "reached", "check_db", "uncertain"),
              "suite_daylist": ("size",),
              "suite_listprefs": ("daily", "tries_cap", "rest_days", "spacing_days")}
     for key in whole.get(kind, ()):

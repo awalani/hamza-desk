@@ -87,15 +87,16 @@ def built(tmp_path_factory):
 
 def test_parse_tally_every_wording():
     p = imp.parse_tally
-    assert p("left vm x6, nothing x2, full vm x1") == {"vm": 6, "vm_full": 1, "no_vm": 0, "no_answer": 2, "reached": 0, "check_db": 0, "uncertain": 0, "tries": 9}
+    assert p("left vm x6, nothing x2, full vm x1") == {"vm": 6, "vm_full": 1, "no_vm": 0, "nothing": 2, "no_answer": 0, "reached": 0, "check_db": 0, "uncertain": 0, "tries": 9}
     assert p("")["tries"] == 0 and p(None)["tries"] == 0
     assert p("vm full x2")["vm_full"] == 2 and p("VM box full")["vm_full"] == 1 and p("full vm x1")["vm_full"] == 1
     assert p("no vm x3")["no_vm"] == 3 and p("vm not set up")["no_vm"] == 1
     assert p("left vm")["vm"] == 1 and p("vm x7")["vm"] == 7 and p("left vm on num 2")["vm"] == 1 and p("left vm x5")["tries"] == 5
-    assert p("nothing x2")["no_answer"] == 2 and p("nothing")["no_answer"] == 1
+    assert p("nothing x2")["nothing"] == 2 and p("nothing")["nothing"] == 1 and p("nothing")["no_answer"] == 0
+    assert p("no answer x2")["no_answer"] == 2 and p("no answer x2")["nothing"] == 0 and p("no answer x2")["tries"] == 2
     for text in ("contact", "kinda contact", "contact kinda"):
         got = p(text)
-        assert got["reached"] == 1 and got["tries"] == 1, text
+        assert got["reached"] == 1 and got["tries"] == 0, text      # a contact sets reached and adds no attempt
     for text in ("check db", "most likely check db", "check db maybe", "Check Database"):
         got = p(text)
         assert got["check_db"] == 1 and got["tries"] == 0, text
@@ -110,11 +111,11 @@ def test_one_baseline_per_person_with_the_right_counts(built):
     events, stats, by = built
     assert len(stats["tally_events"]) == len(PEOPLE) == stats["tally_counts"]["people"]
     a = by["Ann One"]
-    assert (a["tries"], a["vm"], a["no_answer"], a["vm_full"]) == ("9", "6", "2", "1")
+    assert (a["tries"], a["vm"], a["nothing"], a["vm_full"]) == ("9", "6", "2", "1")
     assert a["excel_outcome"] == "left vm x6, nothing x2, full vm x1"            # the original text is kept as typed
     assert by["Bo Two"]["no_vm"] == "3" and by["Cy Three"]["vm_full"] == "2"
     d = by["Di Four"]
-    assert d["reached"] == "1" and d["check_db"] == "1" and d["tries"] == "1"
+    assert d["reached"] == "1" and d["check_db"] == "1" and d["tries"] == "0"
     assert by["Ed Five"]["vm"] == "1" and by["Flo Six"]["uncertain"] == "1" and by["Flo Six"]["tries"] == "0"
     g = by["Gus Seven"]
     assert g["uncertain"] == "1" and g["vm"] == "1" and g["tries"] == "1"
@@ -123,7 +124,7 @@ def test_one_baseline_per_person_with_the_right_counts(built):
     assert by["Max Thirteen"]["vm"] == "5" and by["Ned Fourteen"]["no_vm"] == "1" and by["Oz Fifteen"]["vm_full"] == "1"
     assert by["Pat Sixteen"]["tries"] == "0" and "excel_outcome" not in by["Pat Sixteen"]
     t = by["Tia Twenty"]
-    assert t["vm"] == "2" and t["no_answer"] == "1" and t["tries"] == "3"
+    assert t["vm"] == "2" and t["nothing"] == "1" and t["tries"] == "3"
 
 
 def test_flags(built):
@@ -161,10 +162,10 @@ def test_deterministic_ids_and_loading_twice_adds_nothing(built, tmp_path):
 def test_a_note_that_says_nothing_xN_counts_when_the_outcome_cell_has_nothing_to_count():
     t = imp.tally_of_log
     got = t({"raw": "I have no idea, check db", "text": "picks up and says nothing x3"})
-    assert got["no_answer"] == 3 and got["tries"] == 3 and got["check_db"] == 1       # the cell's own check-db flag stays
+    assert got["nothing"] == 3 and got["tries"] == 3 and got["check_db"] == 1       # the cell's own check-db flag stays
     got = t({"raw": "idk, call again", "text": "Says nothing X2 then hangs up"})
-    assert got["no_answer"] == 2 and got["uncertain"] == 1                              # and so does uncertain
+    assert got["nothing"] == 2 and got["uncertain"] == 1                              # and so does uncertain
     assert t({"raw": "left vm x2", "text": "picks up and says nothing x3"})["tries"] == 2   # a countable cell wins; no double counting
-    assert t({"raw": "nothing x1", "text": "nothing x3"})["no_answer"] == 1
+    assert t({"raw": "nothing x1", "text": "nothing x3"})["nothing"] == 1
     assert t({"raw": "check db", "text": "says nothing"})["tries"] == 0                  # no xN, no count
     assert t({"raw": "", "text": ""})["tries"] == 0 and t({})["tries"] == 0

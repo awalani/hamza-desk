@@ -311,8 +311,15 @@ def card_hints(row, today):
     info = row["tries"]
     numbers = working_numbers(row)
     hints = []
-    if len(numbers) > 1 and not info["reached"]:
-        first = desk.ten(numbers[0])
+    first = desk.ten(numbers[0]) if numbers else ""
+    nothings = max(info["nothing_by_number"].get(first, 0), info.get("nothing_base", 0)) if first else 0
+    if nothings >= 3:      # a hint only, never a status change: this number may not ring at all
+        better = next((n for n in numbers[1:] if info["nothing_by_number"].get(desk.ten(n), 0) < 3), None)
+        if better:
+            numbers = [better] + [n for n in numbers if n != better]
+        hints.append(f"Nothing {nothings} times — this number may not ring. Try the other number or check it." if len(numbers) > 1
+                     else f"Nothing {nothings} times — this number may not ring. Check it.")
+    elif len(numbers) > 1 and not info["reached"]:
         if info["by_number"].get(first, 0) >= 3:
             better = next((n for n in numbers[1:] if info["by_number"].get(desk.ten(n), 0) < info["by_number"].get(first, 0)), None)
             if better:

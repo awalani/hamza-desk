@@ -25,7 +25,7 @@ def make_suite():
         ("suite_property", "prop-4", {"pid": "4"}),                                                        # blank numbered row: left out
         ("suite_owner_log", "l1", {"owner": "o1", "outcome": "Left VM", "logged_on": "2026-12-04", "notes": "lvm", "pid": "1"}),
         ("suite_owner_log", "l2", {"owner": "o1", "outcome": "Talked", "logged_on": "2026-12-05", "notes": "talked, call back", "next_date": "2026-12-09"}),
-        ("suite_owner_log", "l3", {"owner": "o2", "outcome": "No answer", "logged_on": "2026-12-03", "channel": "Text"}),
+        ("suite_owner_log", "l3", {"owner": "o2", "outcome": "Nothing", "logged_on": "2026-12-03", "channel": "Text"}),
         ("suite_owner_log", "l4", {"owner": "o2", "outcome": "No answer", "logged_on": "2026-12-02", "void": "1"}),   # undone: not shown
     ]
     events = [make_event(k, t, p) for k, t, p in saves]
@@ -378,7 +378,7 @@ def test_a_batch_save_retries_too_and_counts_what_it_wrote(no_sleep):
     assert store.append_many([event(1), event(2)]) == 2 and len(store.sheet.rows) == 2
 
 
-def test_the_sheet_copy_says_nothing_not_no_answer_and_counts_it_beside_the_voicemails():
+def test_the_sheet_copy_counts_nothing_beside_the_voicemails():
     suite, _ = make_suite()
     tabs = desk.sheet_copy_tabs(suite, TODAY)
     people, stations = tabs["People"], tabs["Stations"]
@@ -386,4 +386,4 @@ def test_the_sheet_copy_says_nothing_not_no_answer_and_counts_it_beside_the_voic
     bob = next(r for r in people[1] if r["values"][0] == "Bob Sample")["values"]
     assert bob[people[0].index("Nothing")] == 1
     assert next(r for r in stations[1] if r["values"][0] == "2")["values"][stations[0].index("Nothing")] == 1
-    assert "No answer" not in str(tabs["Notes"][1])                       # stored as No answer, shown as Nothing
+    assert "No answer" not in str(tabs["Notes"][1])                       # the undone No answer note is not copied
