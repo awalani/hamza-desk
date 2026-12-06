@@ -38,7 +38,7 @@ FIELDS = {
     "suite_pref": ("channel"),
     "suite_sync": ("revision status"),
     # Calling desk (BLUEPRINT.md): owner cards, their phone numbers and their call log.
-    "suite_owner": ("title company station address stations role email status stage next_step next_date vm_count source source_ref pinned prospect tank_from assigned"),
+    "suite_owner": ("title company station address stations role email status stage next_step next_date vm_count source source_ref pinned prospect tank_from assigned cold"),
     # One record per station from Hamza's "Property Information" sheet. pid is his Property ID; its owners field lists the owner ids linked to it.
     "suite_property": ("pid station street city state zip county parcel occupancy lot_acres building_sf fuel_positions "
                        "asking_price stage assigned notes owners facility_id"),

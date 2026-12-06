@@ -21,7 +21,7 @@ import app_help
 from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATES, STAGES
 
 TODAY = "Today's calls"
-EXTRA_COLUMNS = {"x_tries": "Tries", "x_last_outcome": "Last outcome", "x_last_date": "Last call date", "x_notes": "All notes", "x_band": "Sell chance"}
+EXTRA_COLUMNS = {"x_tries": "Tries", "x_last_outcome": "Last outcome", "x_last_date": "Last call date", "x_notes": "All notes", "x_band": "Sell chance", "x_reason": "Why not on today's list"}
 EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Station", "Flags"]
 
 
@@ -52,6 +52,7 @@ class Desk:
         self.links = research.station_links(suite, history, self.index)
         self.groups = cl.classify_all(self.rows, today, self.prefs)
         self.also = cl.sharing(self.rows)
+        self.cold_reasons = {r["key"]: why for r, why in cl.cold_all(self.rows, today, self.prefs, self.bands, self.groups)}
         self.frozen = cl.current_daylist(suite, today)
 
     def sites_for_owner(self, owner):
@@ -148,9 +149,12 @@ def _top_bar(d):
     left.text_input("Search", key="desk_q", placeholder="Search name, station, phone, street, note, #ID", label_visibility="collapsed")
     count = len(cl.todays_calls(d.rows, d.frozen, d.today, d.prefs, d.bands)[0])
     # The count is part of the option text itself: a label made by format_func kept its old number after Rebuild (it is not part of what Streamlit compares).
-    options = [f"{TODAY} ({count})", *[c for c in cl.SHOW_CHOICES if c != TODAY], *[s for s in OWNER_STATUSES if s in desk.STATUS_COLORS]]
+    cold_label = f"{cl.COLD_ALL} · {len(d.cold_reasons)}"
+    options = [f"{TODAY} ({count})", *[cold_label if c == cl.COLD_ALL else c for c in cl.SHOW_CHOICES if c != TODAY], *[s for s in OWNER_STATUSES if s in desk.STATUS_COLORS]]
     if str(st.session_state.get("desk_show") or TODAY).startswith(TODAY):
         st.session_state.desk_show = options[0]
+    elif str(st.session_state.get("desk_show")).startswith(cl.COLD_ALL):
+        st.session_state.desk_show = cold_label
     show.selectbox("Show", options, key="desk_show", label_visibility="collapsed")
     with filt.popover("Filter ●" if cl.filter_active(filters()) else "Filter", width="stretch"):
         filter_menu(d)
@@ -202,7 +206,7 @@ def filter_menu(d):
 def show_choice():
     """The Show picker without the count: "Today's calls (60)" is just "Today's calls"."""
     value = str(st.session_state.get("desk_show") or TODAY)
-    return TODAY if value.startswith(TODAY) else value
+    return TODAY if value.startswith(TODAY) else cl.COLD_ALL if value.startswith(cl.COLD_ALL) else value
 
 
 def shown_rows(d):
@@ -274,6 +278,8 @@ def list_frame(d, shown):
             flags.insert(0, note)
         if also := cl.also_text(r, d.also):
             flags.insert(0, also)
+        if show_choice() == cl.COLD_ALL and d.cold_reasons.get(r["key"]):
+            flags.insert(0, d.cold_reasons[r["key"]])
         rows.append({" ": "", "Name": ("✓ " if r["done_today"] else "") + r["name"], "Station": r["station_label"],
                      "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"] or short_words(r.get("next_words", "")),
                      "Flags": " · ".join(flags)})
@@ -343,7 +349,7 @@ def card(d, row, shown):
         if oid:
             current = row["status"] if row["status"] in OWNER_STATUSES else OWNER_STATUSES[0]
             new = change.selectbox("Status", OWNER_STATUSES, index=OWNER_STATUSES.index(current), key=f"desk-status-{row['key']}",
-                                   label_visibility="collapsed")
+                                   label_visibility="collapsed", format_func=lambda s: "Lead (cold call)" if s == "Lead" else s)
             if new != current:
                 save_all(d.write_many, [("suite_owner", oid, desk.card_payload(owner, status=new))], f"{row['name']} is now {new}.")
     stations = ", ".join(x for x in (row["station_label"], row["street"], row["city"]) if x)
@@ -354,11 +360,25 @@ def card(d, row, shown):
         details(d, row, result)
         return
     tries_block(d, row, result)
+    cold_action(d, row)
     numbers(d, row)
     note_form(d, row, shown)
     history_block(row)
     details(d, row, result)
     more(d, row)
+
+
+def cold_action(d, row):
+    """Add to / Remove from cold calls: one owner event with only the flag changed. Never for Don't call again."""
+    owner = row["owner"]
+    if row["status"] == "Don't call again":
+        return
+    if row.get("cold"):
+        if st.button("Remove from cold calls", key=f"cold-off-{row['key']}", type="tertiary"):
+            save_all(d.write_many, [("suite_owner", owner["id"], desk.card_payload(owner, cold=""))], f"{row['name']} is out of the cold calls.")
+    elif d.groups[row["key"]] != "Cold call" or d.cold_reasons.get(row["key"]):
+        if st.button("Add to cold calls", key=f"cold-on-{row['key']}", type="tertiary"):
+            save_all(d.write_many, [("suite_owner", owner["id"], desk.card_payload(owner, cold="1"))], f"{row['name']} is on the cold calls.")
 
 
 def tries_block(d, row, result):
@@ -803,6 +823,8 @@ def extra_value(d, key, r):
         return desk.us_date(r.get("last_call", ""))
     if key == "x_notes":
         return desk.all_notes_text(owner)
+    if key == "x_reason":
+        return d.cold_reasons.get(r["key"], "")
     return d.results.get(r["key"], {}).get("band", "")
 
 
@@ -819,7 +841,8 @@ def table_view(d, shown):
     chosen = st.multiselect("Columns", list(labels), default=st.session_state.get("desk_cols") or with_data, format_func=labels.get,
                             key="desk_cols_pick")
     st.session_state.desk_cols = chosen
-    frame = pd.DataFrame({"Open": [False] * len(shown), " ": [""] * len(shown), **{labels[k]: data[k] for k in chosen}})
+    cold_mode = show_choice() == cl.COLD_ALL
+    frame = pd.DataFrame({"Open": [False] * len(shown), **({"Add": [False] * len(shown)} if cold_mode else {}), " ": [""] * len(shown), **{labels[k]: data[k] for k in chosen}})
     version = st.session_state.get("desk_edit_v", 0)
     widget = f"desk-table-{version}-{len(shown)}"
     locked = [" "] + [labels[k] for k in chosen if k not in editable]
@@ -829,21 +852,31 @@ def table_view(d, shown):
         if r["status"] not in desk.STATUS_COLORS:
             return [""] * len(row)
         bg, fg = desk.STATUS_COLORS[r["status"]]
-        return ["", f"background-color:{bg};color:{fg}"] + [""] * (len(row) - 2)
+        at = list(row.index).index(" ")
+        return [""] * at + [f"background-color:{bg};color:{fg}"] + [""] * (len(row) - at - 1)
     st.data_editor(frame.style.apply(paint, axis=1), hide_index=True, width="stretch", key=widget, num_rows="fixed", disabled=locked, height=560)
     if chosen and shown:
-        sheet = frame.drop(columns=["Open", " "])
+        sheet = frame.drop(columns=[c for c in ("Open", "Add", " ") if c in frame.columns])
         colors = [desk.STATUS_COLORS.get(r["status"]) for r in shown]
         st.download_button("Download as Excel", desk.table_xlsx(list(sheet.columns), sheet.values.tolist(), colors),
                            file_name=f"Hamza data {d.today.isoformat()}.xlsx", key="desk-xlsx", type="tertiary",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     staged = (st.session_state.get(widget) or {}).get("edited_rows", {})
     opened = [int(i) for i, cells in staged.items() if cells.get("Open")]
+    ticked = [shown[int(i)]["key"] for i, cells in staged.items() if cells.get("Add")]
+    if cold_mode and ticked and st.button(f"Add {len(ticked)} to today's calls", key="desk-add-chosen", type="primary"):
+        try:
+            event, added, skipped = cl.add_chosen(d.rows, d.suite, d.today, d.now, d.prefs, ticked, d.bands)
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            save_all(d.write_many, [event], f"Added {added} to today's calls." + (f" {skipped} skipped (already there, same phone, or not ready to call)." if skipped else ""),
+                     after=lambda: st.session_state.update(desk_edit_v=version + 1))
     if opened:
         st.session_state.desk_table_off = True
         open_key(shown[opened[0]]["key"])
         st.rerun()
-    edits = {i: {k: v for k, v in cells.items() if k != "Open"} for i, cells in staged.items()}
+    edits = {i: {k: v for k, v in cells.items() if k not in ("Open", "Add")} for i, cells in staged.items()}
     edits = {i: c for i, c in edits.items() if c}
     count = sum(len(c) for c in edits.values())
     if count and st.button(f"Save {count} change{'s' if count != 1 else ''}", key="desk-table-save", type="primary"):

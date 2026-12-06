@@ -15,7 +15,8 @@ DEFAULT_PREFS = {"daily": 60, "tries_cap": 7, "rest_days": 30, "spacing_days": 2
 GROUPS = ("No owner yet", "Do not call", "Wrong number", "Needs research", "Follow-up", "Resting", "Cold call", "Reached, no date")
 BAND_RANK = {"High": 0, "Medium": 1, "Low": 2}
 CSV_COLUMNS = ["Done", "Priority", "Property ID", "Street", "Owner", "Phone", "Total tries", "Last tried", "Notes"]
-SHOW_CHOICES = ("Today's calls", "Follow-ups", "Cold calls", "Needs research (Check DB)", "Resting", "All",
+COLD_ALL = "Cold calls (all)"
+SHOW_CHOICES = ("Today's calls", "Follow-ups", "Cold calls", COLD_ALL, "Needs research (Check DB)", "Resting", "All",
                 "No owner yet", "Has a deal")
 
 
@@ -71,6 +72,8 @@ def group_of(row, today, prefs):
         return "Do not call"
     if row["status"] == "Wrong number" or not working_numbers(row):
         return "Wrong number"
+    if row.get("cold"):        # he put this person on the cold calls himself: spacing and next_date still apply
+        return "Cold call"
     if row["status"] == "Check database" or info.get("check_db"):
         return "Needs research"
     if info["reached"]:
@@ -91,6 +94,69 @@ def cold_call_ready(row, today, prefs):
         return False
     last = _last_try_day(row["tries"])
     return last is None or (today - last).days >= max(prefs["spacing_days"], 1)
+
+
+def cold_reason(row, group, today, prefs):
+    """Why a person in "Cold calls (all)" is not on today's list: '' when they are ready to dial today."""
+    if group == "Cold call":
+        if cold_call_ready(row, today, prefs):
+            return ""
+        days = []
+        if row["next_date"]:
+            days.append(date.fromisoformat(row["next_date"]))
+        last = _last_try_day(row["tries"])
+        if last:
+            days.append(last + timedelta(days=max(prefs["spacing_days"], 1)))
+        return f"Next try {desk.us_date(max(days).isoformat())}"
+    if group == "Resting":
+        return "Resting"
+    if group == "Needs research":
+        return "Flagged check DB in notes"
+    if group == "Do not call":
+        return "Do-not-call hint"
+    return "No working number" if not working_numbers(row) else "Marked wrong number"
+
+
+def cold_all(rows, today, prefs, bands=None, groups=None):
+    """[(row, reason)]: everyone never reached whose status is not Check database / Wrong number / Don't call again, plus anyone he flagged
+    "cold". Never Don't call again. Ready people first, then by reason, then in call order."""
+    bands = bands or {}
+    groups = groups or classify_all(rows, today, prefs)
+    out = []
+    for r in rows:
+        if not r["owner_id"] or r["status"] == "Don't call again":
+            continue
+        if not (r.get("cold") or (not r["tries"]["reached"] and r["status"] not in ("Check database", "Wrong number"))):
+            continue
+        out.append((r, cold_reason(r, groups[r["key"]], today, prefs)))
+    out.sort(key=lambda it: (it[1] != "", it[1], _order_key(it[0], prefs["order"], bands)))
+    return out
+
+
+def add_chosen(rows, suite, today, now, prefs, keys, bands=None):
+    """"Add N to today's calls": one new version of today's list with these people on the end. Only people who can be listed as a
+    cold call or follow-up, none already there, one per phone number. Returns (event, added, skipped)."""
+    records = daylist_records(suite, today)
+    if not records:
+        raise ValueError("Build today's list first.")
+    target, payload = records[-1]
+    have = payload.get("owners", "").split()
+    groups = classify_all(rows, today, prefs)
+    by_key = {r["key"]: r for r in rows}
+    seen = {best_ten(by_key[k]) for k in have if k in by_key and best_ten(by_key[k])}
+    added = []
+    for key in keys:
+        row = by_key.get(key)
+        if row is None or key in have or key in added or groups[key] not in ("Cold call", "Follow-up"):
+            continue
+        phone = best_ten(row)
+        if phone and phone in seen:
+            continue
+        if phone:
+            seen.add(phone)
+        added.append(key)
+    out = have + added
+    return ("suite_daylist", target, {"owners": " ".join(out), "size": str(len(out)), "built_at": now.isoformat()}), len(added), len(set(keys)) - len(added)
 
 
 # ---------------------------------------------------------------- flags (5A.4)
@@ -269,6 +335,8 @@ def show_rows(rows, show, today, prefs, frozen=None, bands=None, deal_owner_ids=
         return [r for r in rows if groups[r["key"]] in ("Follow-up", "Reached, no date")]
     if show == "Cold calls":
         return [r for r in rows if groups[r["key"]] == "Cold call"]
+    if show == COLD_ALL:
+        return [r for r, _ in cold_all(rows, today, prefs, bands, groups)]
     if show == "Needs research (Check DB)":
         return [r for r in rows if groups[r["key"]] == "Needs research"]
     if show == "Resting":

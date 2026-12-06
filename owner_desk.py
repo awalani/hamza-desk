@@ -957,7 +957,7 @@ def _row(suite, today, owner, stations, info, baseline):
         working = [p for p in owner["phones"] if p.get("state") != "Wrong"]
         row.update(name=owner.get("title", ""), role=owner.get("role", ""), status=owner.get("status", ""),
                    email=owner.get("email", ""), address=_mailing(owner, first),
-                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""), next_words=current_next_words(suite, owner),
+                   next_date=owner.get("next_date", ""), next_step=owner.get("next_step", ""), next_words=current_next_words(suite, owner), cold=owner.get("cold") == "1",
                    vm_count=owner.get("vm_count", "0"), stage=owner.get("stage", ""), source=owner.get("source", ""),
                    assigned=owner.get("assigned", ""),
                    phone=pretty(working[0]["number"]) if working else "",
@@ -966,7 +966,7 @@ def _row(suite, today, owner, stations, info, baseline):
         log = owner["log"]
     else:
         row.update(name="No owner yet · " + (first.get("station") or first.get("street") or f"Station #{first['pid']}"),
-                   role="", status="", email="", address="", next_date="", next_step="", next_words="", vm_count="", stage="", source="",
+                   role="", status="", email="", address="", next_date="", next_step="", next_words="", cold=False, vm_count="", stage="", source="",
                    assigned="", phone="", phone2="", other_phones="")
         log, owner = [], {}
     for key, source in _STATION_FIELDS:
