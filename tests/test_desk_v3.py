@@ -433,12 +433,13 @@ def words_state(app, after_log=False, new_words=None):
     ann = app.ids["Ann Test"]
     add_next_words(app, log_step="")
     store = LocalStore(app.path)
+    # Fixed gaps, not back-to-back clock reads: on Windows two now() calls often return the same tick, which made this flaky.
     if after_log:
         store.append_many([make_event("suite_owner_log", "log-t2", {"owner": ann, "outcome": "Left VM", "notes": "left vm",
-                                                                     "logged_on": date.today().isoformat(), "logged_at": desk_now()})])
+                                                                     "logged_on": date.today().isoformat(), "logged_at": desk_now(1)})])
     if new_words:
         owner = next(e for e in reversed(store.read()) if e["kind"] == "suite_owner" and e["target"] == ann)
-        store.append_many([make_event("suite_owner", ann, {**owner["payload"], "next_step": new_words})])
+        store.append_many([{**make_event("suite_owner", ann, {**owner["payload"], "next_step": new_words}), "created_at": desk_now(2)}])
     app.session_state["desk_open"] = ann
     app.run()
     assert not app.exception, app.exception
@@ -447,9 +448,9 @@ def words_state(app, after_log=False, new_words=None):
     return text
 
 
-def desk_now():
-    from datetime import datetime, timezone
-    return datetime.now(timezone.utc).isoformat()
+def desk_now(later_seconds=0):
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(seconds=later_seconds)).isoformat()
 
 
 def test_words_show_before_any_app_call(app):
