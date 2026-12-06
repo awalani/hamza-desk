@@ -368,3 +368,60 @@ def test_the_nothing_column_shows_when_someone_has_a_nothing_try(app):
     app.run()
     frame = app.dataframe[0].value
     assert "Nothing" in frame.columns and frame["Nothing"].tolist().count("1") == 1
+
+# ---------------------------------------------------------------- his own next-step words
+def add_next_words(at, next_step="call again in 6 months", next_date="", log_step="call tommorow"):
+    ann = at.ids["Ann Test"]
+    owner = next(e for e in LocalStore(at.path).read() if e["kind"] == "suite_owner" and e["target"] == ann)
+    extra = [make_event("suite_owner", ann, {**owner["payload"], "next_step": next_step, "next_date": next_date})]
+    if log_step:
+        extra.append(make_event("suite_owner_log", "log-t1", {"owner": ann, "outcome": "Left VM", "notes": "left vm", "next_step": log_step, "logged_on": "2026-12-01"}))
+    LocalStore(at.path).append_many(extra)
+
+
+def test_short_words_cut_long_next_steps_with_an_ellipsis():
+    from desk_v3 import short_words
+    assert short_words("call tommorow") == "call tommorow" and short_words("") == "" and short_words(None) == ""
+    cut = short_words("call again in 6 months and then check the db")
+    assert len(cut) <= 24 and cut.endswith("…")
+
+
+def test_list_next_column_shows_his_words_when_there_is_no_date(app):
+    add_next_words(app)
+    app.session_state["desk_table"] = False
+    app.run()
+    assert not app.exception, app.exception
+    cells = " ".join(str(v) for df in app.dataframe for v in df.value.get("Next", []))
+    assert "call again in 6 months" in cells
+
+
+def test_list_next_column_keeps_the_date_label_when_there_is_a_date(app):
+    add_next_words(app, next_date=(date.today() - timedelta(days=3)).isoformat())
+    app.run()
+    cells = " ".join(str(v) for df in app.dataframe for v in df.value.get("Next", []))
+    assert "Late 3d" in cells and "call again in 6" not in cells
+
+
+def test_card_shows_next_step_and_next_date_in_one_muted_line(app):
+    add_next_words(app, next_date=(date.today() + timedelta(days=1)).isoformat())
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    assert not app.exception, app.exception
+    text = " ".join(m.value for m in app.markdown)
+    assert "Next call Tomorrow · Next step: call again in 6 months" in text
+
+
+def test_card_shows_only_the_words_when_there_is_no_date_and_escapes_them(app):
+    add_next_words(app, next_step="<b>x</b> call")
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    text = " ".join(m.value for m in app.markdown)
+    assert "Next step: &lt;b&gt;x&lt;/b&gt; call" in text and "Next call" not in text
+
+
+def test_history_line_adds_his_next_words(app):
+    add_next_words(app)
+    app.session_state["desk_open"] = app.ids["Ann Test"]
+    app.run()
+    assert not app.exception, app.exception
+    assert any("Left VM" in m.value and "→ next: call tommorow" in m.value for m in app.markdown)

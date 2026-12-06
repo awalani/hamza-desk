@@ -200,6 +200,22 @@ def desk_body(d, shown):
             card_view(d, shown)
 
 
+def short_words(text, limit=24):
+    """His own next-step words for the list, cut to about 24 characters."""
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+
+
+def next_line(row):
+    """Muted card line: the next date (when set) and his own next-step words."""
+    parts = []
+    if row.get("next_date") and row.get("next_label"):
+        parts.append(f"Next call {row['next_label']}")
+    if (row.get("next_step") or "").strip():
+        parts.append(f"Next step: {row['next_step'].strip()}")
+    return " · ".join(parts)
+
+
 def list_frame(d, shown):
     rows = []
     for r in shown:
@@ -210,7 +226,7 @@ def list_frame(d, shown):
         if also := cl.also_text(r, d.also):
             flags.insert(0, also)
         rows.append({" ": "", "Name": ("✓ " if r["done_today"] else "") + r["name"], "Station": r["station_label"],
-                     "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"],
+                     "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"] or short_words(r.get("next_step", "")),
                      "Flags": " · ".join(flags)})
     return pd.DataFrame(rows, columns=EMPTY_FRAME_COLUMNS)
 
@@ -299,6 +315,8 @@ def card(d, row, shown):
 def tries_block(d, row, result):
     info = row["tries"]
     st.markdown(f'<div class="d3-muted">{html.escape(dials.tries_line(info, d.today))}</div>', unsafe_allow_html=True)
+    if line := next_line(row):
+        st.markdown(f'<div class="d3-muted">{html.escape(line)}</div>', unsafe_allow_html=True)
     group = d.groups[row["key"]]
     why = {"Follow-up": "Follow-up due" if cl.is_follow_up_due(row, group, d.today) else "Follow-up", "Cold call": "Cold call: fewest tries first"}.get(group, group)
     flags = cl.row_flags(row)
@@ -430,7 +448,8 @@ def history_block(row):
         st.caption("No calls or notes yet.")
     for e in log[:40]:
         when = desk.us_date(e.get("logged_on", "")) or "Before Dec 2026"
-        line = f"**{when}** · {desk.shown_outcome(e)}" + (f" — {e['notes']}" if e.get("notes") else "")
+        line = f"**{when}** · {desk.shown_outcome(e)}" + (f" — {e['notes']}" if e.get("notes") else "") \
+               + (f" → next: {e['next_step']}" if e.get("next_step") else "")
         if e.get("pid") and len(row["pids"]) > 1:
             line += f" (#{e['pid']})"
         st.markdown(line)
