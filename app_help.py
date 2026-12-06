@@ -7,6 +7,8 @@ import html
 import streamlit as st
 
 import shorthand
+import theme
+from suite_model import OWNER_STATUSES
 
 FIRST_DAY_NOTES = 3
 FIRST_DAY_LINE = "New desk: pick a name · type what happened · Save and next. Help is in ⋯."
@@ -17,6 +19,42 @@ STEPS = (
     "Type what happened your own way, like `left vm, call tomorrow`.",
     "Press **Save and next**.",
 )
+
+
+# The colour key (owner request 2026-12-06: "where is the legend"). Each status, what it means, and the Excel colour it came from.
+STATUS_MEANINGS = {
+    "Lead": ("Not reached yet. Keep calling.", "Green name cell"),
+    "Gold contact": ("Your best people: interested or very helpful.", "Gold cell or gold note"),
+    "Contact soon": ("Good talk. Call back soon.", "Green note"),
+    "Might be institutional": ("Maybe a big company or fund, not one owner.", "Yellow name cell"),
+    "Check database": ("Check the number or owner before calling.", "Red note"),
+    "Wrong number": ("The number is not this person, or not working.", "Red name cell"),
+    "Don't call again": ("Asked not to be called. Stays off the call list.", "Purple, anywhere"),
+}
+
+
+def key_statuses():
+    return [s for s in OWNER_STATUSES if s in theme.STATUS]
+
+
+def color_key_html():
+    """One short line under the top bar: a colour square and the status name; hovering shows what it means."""
+    parts = [f'<span title="{html.escape(STATUS_MEANINGS.get(s, ("", ""))[0])}"><i style="background:{theme.STATUS[s][0]}"></i>{html.escape(s)}</span>'
+             for s in key_statuses()]
+    return '<div class="d3-key" aria-label="Colour key">' + "".join(parts) + "</div>"
+
+
+def color_key_rows():
+    """(colour, status, meaning, from Excel) for the Help page."""
+    return [(theme.STATUS[s][0], s, *STATUS_MEANINGS.get(s, ("", ""))) for s in key_statuses()]
+
+
+def render_color_key():
+    st.markdown("The colour bar beside each name is the person's status. Change it with the box beside the name on the card, "
+                "or type `gold`, `contact soon`, `check db`, `institutional` or `dnc` in a note.")
+    body = "".join(f'<tr><td><i class="d3-sw" style="background:{c}"></i>{html.escape(s)}</td><td>{html.escape(m)}</td><td>{html.escape(x)}</td></tr>'
+                   for c, s, m, x in color_key_rows())
+    st.html(f'<table class="d3-help"><tr><th>Colour</th><th>What it means</th><th>In your Excel</th></tr>{body}</table>')
 
 
 def first_day_visible(suite):
@@ -67,6 +105,8 @@ def render_desk_help():
         st.markdown(f"{i}. {step}")
     st.caption("Made a mistake? Press Undo or Change on the saved line.")
     st.caption("Table + Filter = your Excel.")
+    st.subheader("What the colours mean")
+    render_color_key()
     st.subheader("What can I type?")
     render_typing()
     st.subheader("Why is this person first?")

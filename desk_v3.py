@@ -120,6 +120,7 @@ def render_desk(suite, write_many, today, now, history, store):
         if line := cl.filter_summary(filters(), shown):
             st.caption(line)
         progress_line(d)
+        st.html(app_help.color_key_html())
         if st.session_state.get("desk_table"):
             table_view(d, shown)
         else:

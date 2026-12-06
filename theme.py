@@ -98,6 +98,9 @@ STATIC = """
 
 .st-key-desk3 .d3-band{display:inline-block;padding:2px 9px;border-radius:8px;font-weight:700;font-size:.85rem}
 .st-key-desk3 .d3-flag{display:inline-block;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:.8rem;margin-right:4px}
+.st-key-desk3 .d3-key{display:flex;flex-wrap:wrap;gap:.2rem .9rem;color:var(--muted);font-size:.82rem;margin:-.3rem 0 .6rem}
+.st-key-desk3 .d3-key span{white-space:nowrap;cursor:help}
+.st-key-desk3 .d3-key i,.d3-help i.d3-sw{display:inline-block;width:.75rem;height:.75rem;border-radius:3px;margin-right:.3rem;vertical-align:-1px}
 .st-key-desk3 .d3-first{background:var(--sun);color:var(--sun-text);border-radius:10px;padding:.4rem .8rem;margin:.2rem 0 .5rem;font-size:.9rem}
 .st-key-desk3 .d3-back{display:none;margin:.2rem 0 .4rem}
 .st-key-desk3_saved{background:var(--select);border-radius:10px;padding:.2rem .6rem;margin:.3rem 0}
