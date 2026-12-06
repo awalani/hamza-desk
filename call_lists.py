@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 import owner_desk as desk
 from suite_model import LIST_ORDERS
 
-DEFAULT_PREFS = {"daily": 60, "tries_cap": 7, "rest_days": 30, "spacing_days": 2, "order": "Best chance"}
+DEFAULT_PREFS = {"daily": 50, "tries_cap": 7, "rest_days": 30, "spacing_days": 2, "order": "Best chance"}
 GROUPS = ("No owner yet", "Do not call", "Wrong number", "Needs research", "Follow-up", "Resting", "Cold call", "Reached, no date")
 BAND_RANK = {"High": 0, "Medium": 1, "Low": 2}
 CSV_COLUMNS = ["Done", "Priority", "Property ID", "Street", "Owner", "Phone", "Total tries", "Last tried", "Notes"]
@@ -282,10 +282,11 @@ def current_daylist(suite, today):
 
 
 def build_daylist(rows, today, now, prefs, bands=None, suite=None, rebuild=False):
-    """The event that freezes today's list: follow-ups due first, then cold calls up to the daily number."""
+    """The event that freezes today's list: every follow-up that is due first, then the best `daily` cold calls on top of them
+    (owner decision 2026-12-06: "50 cold + follow-ups", so a busy follow-up day never shrinks the cold calls)."""
     due, cold, _ = eligible(rows, today, prefs, bands)
     keys = [r["key"] for r in due]                                # every follow-up that is due, however many
-    keys += [r["key"] for r in cold][:max(prefs["daily"] - len(keys), 0)]
+    keys += [r["key"] for r in cold][:prefs["daily"]]
     target = today.isoformat()
     if rebuild and suite is not None:
         target += f"#{len(daylist_records(suite, today)) + 1}"

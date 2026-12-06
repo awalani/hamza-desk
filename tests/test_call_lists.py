@@ -245,11 +245,12 @@ def test_daylist_event_is_valid_and_has_follow_ups_first(world):
     assert "own-dnc" not in keys and "own-s2" not in keys and "own-rest" not in keys
 
 
-def test_daily_number_caps_the_cold_calls_but_never_the_follow_ups_due(world):
+def test_daily_number_is_the_cold_calls_and_the_follow_ups_due_come_on_top(world):
+    # owner decision 2026-12-06: "50 cold + follow-ups"
     keys = freeze(world, daily=5)[2]["owners"].split()
-    assert len(keys) == 5 and keys[:2] == ["own-fu_due_old", "own-fu_due_new"]
+    assert len(keys) == 2 + 5 and keys[:2] == ["own-fu_due_old", "own-fu_due_new"]
     keys = freeze(world, daily=1)[2]["owners"].split()
-    assert keys == ["own-fu_due_old", "own-fu_due_new"]
+    assert len(keys) == 3 and keys[:2] == ["own-fu_due_old", "own-fu_due_new"]
 
 
 def test_the_list_is_stable_across_reruns_and_does_not_reshuffle_after_a_save(world):
@@ -302,10 +303,11 @@ def test_a_person_who_turns_into_check_db_or_dnc_during_the_day_drops_off(world)
 
 
 def test_add_ten_more_appends_the_next_eligible_and_never_repeats(world):
-    event = freeze(world, daily=4)
+    event = freeze(world, daily=2)                       # 2 follow-ups due + 2 cold calls = 4
     suite = world.suite(extra=[event])
     rows = rows_of(suite)
-    more, count = cl.add_more(rows, suite, TODAY, NOW, {**PREFS, "daily": 4}, count=3)
+    assert len(event[2]["owners"].split()) == 4
+    more, count = cl.add_more(rows, suite, TODAY, NOW, {**PREFS, "daily": 2}, count=3)
     assert count == 3 and more[1] == "2026-12-07"
     keys = more[2]["owners"].split()
     assert keys[:len(event[2]["owners"].split())] == event[2]["owners"].split() and len(set(keys)) == len(keys) == 7
@@ -333,7 +335,7 @@ def test_rebuild_is_a_new_event_and_the_old_one_stays(world):
 
 # ---------------------------------------------------------------- 5A.5 settings
 def test_settings_default_save_and_load(world):
-    assert cl.prefs_from(world.suite()) == cl.DEFAULT_PREFS == {"daily": 60, "tries_cap": 7, "rest_days": 30, "spacing_days": 2, "order": "Best chance"}
+    assert cl.prefs_from(world.suite()) == cl.DEFAULT_PREFS == {"daily": 50, "tries_cap": 7, "rest_days": 30, "spacing_days": 2, "order": "Best chance"}
     save = cl.prefs_save({"daily": 40, "tries_cap": 5, "order": "Fewest tries"})
     missing_backup_events([make_event(*save)], [])
     loaded = cl.prefs_from(world.suite(extra=[save]))

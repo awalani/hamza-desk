@@ -759,7 +759,7 @@ def settings_dialog(d):
     from suite_model import LIST_ORDERS
     p = d.prefs
     with st.form("desk-prefs", border=False):
-        daily = st.number_input("People on today's list", 1, 500, p["daily"])
+        daily = st.number_input("Cold calls each day (follow-ups due come on top)", 1, 500, p["daily"])
         cap = st.number_input("Tries before a person rests", 1, 50, p["tries_cap"])
         rest = st.number_input("Rest days", 1, 365, p["rest_days"])
         spacing = st.number_input("Days between tries", 1, 30, p["spacing_days"])
