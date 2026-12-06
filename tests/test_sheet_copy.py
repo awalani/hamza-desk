@@ -243,10 +243,11 @@ def test_a_save_during_a_rebuild_waits_its_turn_and_makes_exactly_one_more():
     spy.gate = threading.Event()
     runner = sheet_copy.Rebuilder(spy, build=lambda: {}, quiet=0, min_gap=0, sleep=lambda s: None)
     runner.request()                       # starts, then waits at the gate
-    for _ in range(100):
+    for _ in range(1500):                  # up to 15 s: a busy machine can be slow to start the thread
         if runner.running:
             break
         threading.Event().wait(0.01)
+    assert runner.running
     for _ in range(5):
         runner.request()
     spy.gate.set()
