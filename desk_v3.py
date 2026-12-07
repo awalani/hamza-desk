@@ -22,7 +22,7 @@ from suite_model import CALL_OUTCOMES, OWNER_STAGES, OWNER_STATUSES, PHONE_STATE
 
 TODAY = "Today's calls"
 EXTRA_COLUMNS = {"x_tries": "Tries", "x_last_outcome": "Last outcome", "x_last_date": "Last call date", "x_notes": "All notes", "x_band": "Sell chance", "x_reason": "Why not on today's list"}
-EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Station", "Flags"]
+EMPTY_FRAME_COLUMNS = [" ", "Name", "Tries", "Next", "Store · Business", "Flags"]
 
 
 @st.cache_resource(show_spinner=False)
@@ -280,7 +280,7 @@ def list_frame(d, shown):
             flags.insert(0, also)
         if show_choice() == cl.COLD_ALL and d.cold_reasons.get(r["key"]):
             flags.insert(0, d.cold_reasons[r["key"]])
-        rows.append({" ": "", "Name": ("✓ " if r["done_today"] else "") + r["name"], "Station": r["station_label"],
+        rows.append({" ": "", "Name": ("✓ " if r["done_today"] else "") + r["name"], "Store · Business": " · ".join(x for x in (r["store"], r["business"]) if x) or r["station_label"],
                      "Tries": dials.tries_label(r["tries"]) if r["owner_id"] else "", "Next": r["next_label"] or short_words(r.get("next_words", "")),
                      "Flags": " · ".join(flags)})
     return pd.DataFrame(rows, columns=EMPTY_FRAME_COLUMNS)
@@ -307,7 +307,7 @@ def list_view(d, shown):
     event = st.dataframe(frame.style.apply(paint, axis=1), hide_index=True, width="stretch", height=grid_height,
                          column_config={" ": st.column_config.Column(" ", width=14), "Name": st.column_config.Column("Name", width=150),
                                         "Tries": st.column_config.Column("Tries", width=70), "Next": st.column_config.Column("Next", width=80),
-                                        "Station": st.column_config.Column("Station", width=160)}, on_select="rerun", selection_mode="single-row", key=f"desk-list-{st.session_state.get('desk_ver', 0)}")
+                                        "Store · Business": st.column_config.Column("Store · Business", width=160)}, on_select="rerun", selection_mode="single-row", key=f"desk-list-{st.session_state.get('desk_ver', 0)}")
     picked = event.selection.rows if event and event.selection else []
     if picked:
         open_key(shown[picked[0]]["key"])
@@ -345,13 +345,21 @@ def card(d, row, shown):
     result = d.results.get(row["key"], {})
     with st.container(key="desk3_head"):      # name and pill, then the small status picker beside them (phone too)
         head, change = st.columns([4, 2], vertical_alignment="center")
-        head.markdown(f'<span class="d3-name">{html.escape(row["name"])}</span>{pill(row["status"]) if oid else ""}', unsafe_allow_html=True)
+        name_html = html.escape(row["name"])
+        head.markdown(f'<span class="d3-name"{" style=\'opacity:.6;font-weight:400\'" if row.get("no_name") else ""}>{name_html}</span>{pill(row["status"]) if oid else ""}', unsafe_allow_html=True)
         if oid:
             current = row["status"] if row["status"] in OWNER_STATUSES else OWNER_STATUSES[0]
             new = change.selectbox("Status", OWNER_STATUSES, index=OWNER_STATUSES.index(current), key=f"desk-status-{row['key']}",
                                    label_visibility="collapsed")
             if new != current:
                 save_all(d.write_many, [("suite_owner", oid, desk.card_payload(owner, status=new))], f"{row['name']} is now {new}.")
+    if who := " · ".join(x for x in (row.get("store"), row.get("business")) if x):
+        st.markdown(f'<div class="d3-muted">{html.escape(who)}</div>', unsafe_allow_html=True)
+    if row.get("unlinked_pid"):
+        link_picker(d, row)
+    if undo := st.session_state.get("desk_link_undo"):
+        if st.button(f"Undo: notes moved to {undo['name']}", key="desk-link-undo", type="tertiary"):
+            save_all(d.write_many, undo["restore"], "Put the notes back where they were.", after=lambda: st.session_state.pop("desk_link_undo", None))
     stations = ", ".join(x for x in (row["station_label"], row["street"], row["city"]) if x)
     pids = f' <span class="d3-muted">· {", ".join("Station #" + p for p in row["pids"])}</span>' if row["pids"] else ""
     st.markdown(f'{html.escape(stations)}{pids}', unsafe_allow_html=True)
@@ -366,6 +374,22 @@ def card(d, row, shown):
     history_block(row)
     details(d, row, result)
     more(d, row)
+
+
+def link_picker(d, row):
+    """A note card Hamza's Excel could not link: pick the person its notes belong to; one new event per note, nothing deleted, Undo puts them back."""
+    owner = row["owner"]
+    choices = desk.link_choices(row, d.rows)
+    st.caption(f"{len(owner['log'])} note{'s' if len(owner['log']) != 1 else ''} here are not linked to a person yet.")
+    if not choices:
+        st.caption("No contact on this Property ID or at a station with this name.")
+        return
+    labels = {r["key"]: " · ".join(x for x in (r["name"], r["store"], r["business"]) if x) + (f" ({r['pid']})" if r["pid"] else "") for r in choices}
+    pick = st.selectbox("Link to…", ["(choose)", *labels], format_func=lambda k: labels.get(k, k), key=f"desk-link-{row['key']}")
+    if pick != "(choose)" and st.button(f"Move {len(owner['log'])} note{'s' if len(owner['log']) != 1 else ''} to {labels[pick]}", key=f"desk-link-go-{row['key']}", type="primary"):
+        saves, restore = desk.link_note_saves(owner, d.by_key[pick]["owner_id"])
+        st.session_state.desk_link_undo = {"name": d.by_key[pick]["name"], "restore": restore}
+        save_all(d.write_many, saves, f"Moved {len(saves)} note{'s' if len(saves) != 1 else ''} to {d.by_key[pick]['name']}.", after=lambda: open_key(pick))
 
 
 def cold_action(d, row):
@@ -834,7 +858,7 @@ def table_view(d, shown):
     data = {k: [str(r.get(k) or "") for r in shown] for k in labels if k not in ("pid",) and k not in EXTRA_COLUMNS}
     data.update({k: [extra_value(d, k, r) for r in shown] for k in EXTRA_COLUMNS})
     data["pid"] = [r["pid"] for r in shown]
-    with_data = [k for k in labels if any(v not in ("", "0") for v in data[k])]       # a tally of 0 is no data
+    with_data = [k for k in labels if k not in desk.ORIGINAL_COLUMNS and (k in ("name", "business", "store") or any(v not in ("", "0") for v in data[k]))]       # a tally of 0 is no data; his own text is off until he asks
     chosen = st.multiselect("Columns", list(labels), default=st.session_state.get("desk_cols") or with_data, format_func=labels.get,
                             key="desk_cols_pick")
     st.session_state.desk_cols = chosen
@@ -854,6 +878,9 @@ def table_view(d, shown):
     st.data_editor(frame.style.apply(paint, axis=1), hide_index=True, width="stretch", key=widget, num_rows="fixed", disabled=locked, height=560)
     if chosen and shown:
         sheet = frame.drop(columns=[c for c in ("Open", "Add", " ") if c in frame.columns])
+        for k in desk.ORIGINAL_COLUMNS:          # his own words always travel with the file
+            if labels[k] not in sheet.columns:
+                sheet[labels[k]] = data[k]
         colors = [desk.STATUS_COLORS.get(r["status"]) for r in shown]
         st.download_button("Download as Excel", desk.table_xlsx(list(sheet.columns), sheet.values.tolist(), colors),
                            file_name=f"Hamza data {d.today.isoformat()}.xlsx", key="desk-xlsx", type="tertiary",

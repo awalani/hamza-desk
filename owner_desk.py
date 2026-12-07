@@ -5,6 +5,8 @@ Results use only logged calls: nothing is estimated.
 """
 import json
 import re
+
+import identity
 import uuid
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -730,6 +732,35 @@ def previous_payloads(suite, saves):
             for kind, target, _ in saves}
 
 
+def link_note_saves(owner, new_owner_id):
+    """"Link to...": one NEW version of every note of an unlinked card, now pointing at the chosen person (latest wins, nothing deleted).
+    Returns (saves, restore): restore puts every note back where it was (Undo)."""
+    saves, restore = [], []
+    for entry in owner["log"]:
+        old = {k: entry.get(k, "") for k in LOG_FIELDS if entry.get(k, "")}
+        saves.append(("suite_owner_log", entry["id"], {**old, "owner": new_owner_id}))
+        restore.append(("suite_owner_log", entry["id"], old))
+    return saves, restore
+
+
+def link_choices(row, rows):
+    """The people an unlinked note card can be moved to: the contacts on its Property ID and the contacts at a station with the same name."""
+    pid = row.get("unlinked_pid", "")
+    props_station = ""
+    for r in rows:
+        if pid and pid in r["pids"]:
+            props_station = (r["stations"][0].get("station", "") if r["stations"] else "") or props_station
+    out = []
+    for r in rows:
+        if not r["owner_id"] or r["owner_id"].startswith("xl-u") or r.get("placeholder"):
+            continue
+        same_pid = pid in r["pids"]
+        same_name = bool(props_station) and any(identity.clean(s.get("station", "")).lower() == identity.clean(props_station).lower() for s in r["stations"])
+        if same_pid or same_name:
+            out.append(r)
+    return out
+
+
 def undo_saves(saves, previous):
     """New events that put things back. A saved call or note is re-saved with void="1" (it stays in history, hidden and
     uncounted); an owner card or phone gets its previous payload back. Nothing is deleted."""
@@ -835,23 +866,29 @@ def new_station(props, station="", street="", city="Houston", zip="", owner_name
 # ---------------------------------------------------------------- one row per person (BLUEPRINT_V3.md 7.2, 7.3)
 
 # (key, label, group, editable in the table). Labels in his words, in the order the table and Details show them.
-FIELD_CATALOGUE = (
-    ("name", "Name", "Person", True), ("role", "Role", "Person", True), ("status", "Status", "Person", True),
-    ("phone", "Phone", "Person", True), ("phone2", "Second phone", "Person", False), ("other_phones", "More phones", "Person", False),
-    ("email", "Email", "Person", True), ("address", "Mailing address", "Person", True), ("next_date", "Next call", "Person", True),
-    ("next_step", "Next step", "Person", True), ("vm_count", "Voicemails", "Person", True), ("nothing", "Nothing", "Worked out by the app", False), ("stage", "Stage", "Person", True),
-    ("source", "Lead source", "Person", False), ("assigned", "Assigned to", "Person", True),
-    ("station", "Station", "Station", True), ("street", "Street", "Station", True), ("city", "City", "Station", True),
-    ("state", "State", "Station", True), ("zip", "ZIP", "Station", True), ("county", "County", "Station", True),
+FIELD_CATALOGUE = (      # his Excel order first (Property ID, Name, Business, Store, Role, phones, Email, Mailing address, City ... Assigned), then the rest
+    ("pid", "Property ID", "Worked out by the app", False), ("name", "Name", "Person", True),
+    ("business", "Business", "Worked out by the app", False), ("store", "Store", "Worked out by the app", False),
+    ("role", "Role", "Person", True), ("phone", "Primary phone", "Person", True), ("phone2", "Second phone", "Person", False),
+    ("email", "Email", "Person", True), ("address", "Mailing address", "Person", True),
+    ("city", "City", "Station", True), ("state", "State", "Station", True), ("zip", "ZIP", "Station", True),
+    ("status", "Status", "Person", True), ("last_call", "Last call", "Worked out by the app", False),
+    ("next_date", "Next call", "Person", True), ("source", "Lead source", "Person", False), ("assigned", "Assigned to", "Person", True),
+    ("other_phones", "More phones", "Person", False), ("next_step", "Next step", "Person", True), ("vm_count", "Voicemails", "Person", True),
+    ("nothing", "Nothing", "Worked out by the app", False), ("stage", "Stage", "Person", True),
+    ("station", "Station", "Station", True), ("street", "Street", "Station", True),
+    ("county", "County", "Station", True),
     ("parcel", "APN / Parcel ID", "Station", True), ("occupancy", "Occupancy", "Station", True),
     ("lot_acres", "Lot size (acres)", "Station", True), ("building_sf", "Building SF", "Station", True),
     ("fuel_positions", "Fuel positions", "Station", True), ("asking_price", "Asking price", "Station", True),
     ("prop_stage", "Opportunity stage", "Station", True), ("prop_assigned", "Assigned to (station)", "Station", True),
     ("station_notes", "Station notes", "Station", True),
-    ("pid", "Station #", "Worked out by the app", False), ("last_call", "Last call", "Worked out by the app", False),
     ("calls", "Calls", "Worked out by the app", False), ("last_note", "Last note", "Worked out by the app", False),
     ("last_updated", "Last updated", "Worked out by the app", False),
+    ("name_raw", "Contact Name (Excel)", "His own text", False), ("station_raw", "Station Name / Brand (Excel)", "His own text", False),
 )
+# His own words, exactly as he typed them: in the column picker but not on by default, and always at the end of the Excel download.
+ORIGINAL_COLUMNS = ("name_raw", "station_raw")
 FIELD_LABELS = {key: label for key, label, _, _ in FIELD_CATALOGUE}
 _STATION_FIELDS = (("station", "station"), ("street", "street"), ("city", "city"), ("state", "state"), ("zip", "zip"),
                    ("county", "county"), ("parcel", "parcel"), ("occupancy", "occupancy"), ("lot_acres", "lot_acres"),
@@ -922,6 +959,25 @@ def _last_updated(suite, owner):
     return max(stamps)[:10] if stamps else ""
 
 
+def _excel_order(owner, suite):
+    """His own order: Contact Info row number (the card's id is xl-c<row>), then the cards a note could not be linked to, then cards made in the
+    app oldest first. Station-only rows come after, by Property ID."""
+    oid = owner["id"]
+    m = re.fullmatch(r"xl-c(\d+)", oid)
+    if m:
+        return (0, int(m.group(1)), "")
+    if oid.startswith("xl-u"):
+        return (1, 0, oid)
+    first = suite.history.get(("suite_owner", oid), [{}])[0].get("created_at", "")
+    return (2, 0, first + oid)
+
+
+def is_placeholder_card(owner):
+    """An Excel Contact Info row that holds only a Property ID and a role: no name, phone, email or notes. Not a person."""
+    return (owner.get("source") == "Excel workbook" and (owner.get("title") or "").startswith("No name (Excel row")
+            and not owner["phones"] and not owner.get("email") and not owner["log"])
+
+
 def desk_rows(suite, today):
     """One row per person, plus one per station that has data but no owner. The list, the table, search, the filters and
     the Sheet copy all read these rows, so they always agree. Blank numbered stations are left out."""
@@ -931,14 +987,26 @@ def desk_rows(suite, today):
     by_owner = pids_by_owner(props)
     baselines = dials.baselines_from(suite)
     rows, owned = [], set()
+    placeholders = {oid for oid, owner in owners.items() if is_placeholder_card(owner)}
+    order = {}
     for oid, owner in owners.items():
+        if oid in placeholders or (oid.startswith("xl-u") and not owner["log"]):      # (an unlinked-notes card whose notes were all linked elsewhere)
+            continue          # not a person: its station shows under "No owner yet" as "No contact yet" (the events stay)
         stations = [props[p] for p in by_owner.get(oid, [])]
         owned.update(p["pid"] for p in stations)
-        rows.append(_row(suite, today, owner, stations, dials.tries_of(owner, baselines.get(oid)), baselines.get(oid)))
+        row = _row(suite, today, owner, stations, dials.tries_of(owner, baselines.get(oid)), baselines.get(oid), props)
+        order[row["key"]] = _excel_order(owner, suite)
+        rows.append(row)
+    held = {p for oid in placeholders for p in by_owner.get(oid, [])}
     for pid, prop in props.items():
         if pid not in owned and property_has_data(prop):
-            rows.append(_row(suite, today, None, [prop], dials.tries_of({"log": []}, None), None))
-    rows.sort(key=lambda r: (r["name"].lower(), r["key"]))
+            row = _row(suite, today, None, [prop], dials.tries_of({"log": []}, None), None, props)
+            row["placeholder"] = pid in held
+            if row["placeholder"]:
+                row["name"] = "No contact yet"
+            order[row["key"]] = (3, int(pid) if str(pid).isdecimal() else 10**9, pid)
+            rows.append(row)
+    rows.sort(key=lambda r: order[r["key"]])        # Hamza's own order, never alphabetical
     link_contacts(rows)
     return rows
 
@@ -989,6 +1057,17 @@ def link_contacts(rows):
             r["linked_why"] = f"Talked on another card (#{other['pids'][0] if other['pids'] else '?'} {other['name']})"
 
 
+def _identity_of(owner, first_station, props):
+    """Name / Business / Store for one card, from his own text (display only; identity.py). A card a note could not be linked to is shown as
+    "Note not linked yet", with the store and business of its Property ID."""
+    if owner["id"].startswith("xl-u"):
+        prop = (props or {}).get(owner["id"][4:], {})
+        who = identity.identity("", "", prop.get("station", ""))
+        who.update(name="Note not linked yet", no_name=False)
+        return who
+    return identity.identity(owner.get("title", ""), owner.get("station", ""), first_station.get("station", ""), imported=owner.get("source") == "Excel workbook")
+
+
 def _mailing(owner, first_station):
     """The importer copied the station's street into the owner's address. That is not a mailing address: hide it."""
     address = (owner.get("address") or "").strip()
@@ -996,7 +1075,7 @@ def _mailing(owner, first_station):
     return "" if address and street and street in address.lower() else address
 
 
-def _row(suite, today, owner, stations, info, baseline):
+def _row(suite, today, owner, stations, info, baseline, props=None):
     first = stations[0] if stations else {}
     row = {"key": owner["id"] if owner else f"st:{stations[0]['pid']}", "owner_id": owner["id"] if owner else "",
            "owner": owner, "stations": stations, "tries": info, "baseline": baseline or {}}
@@ -1011,11 +1090,17 @@ def _row(suite, today, owner, stations, info, baseline):
                    phone2=pretty(working[1]["number"]) if len(working) > 1 else "",
                    other_phones="; ".join(pretty(p["number"]) for p in working[2:]))
         log = owner["log"]
+        who = _identity_of(owner, first, props)
+        row.update(name=who["name"], name_raw=owner.get("title", ""), station_raw=owner.get("station", ""), business=who["business"],
+                   store=who["store"], no_name=who["no_name"], unlinked_pid=owner["id"][4:] if owner["id"].startswith("xl-u") else "",
+                   placeholder=False)
     else:
         row.update(name="No owner yet · " + (first.get("station") or first.get("street") or f"Station #{first['pid']}"),
                    role="", status="", email="", address="", next_date="", next_step="", next_words="", vm_count="", stage="", source="",
                    assigned="", phone="", phone2="", other_phones="")
         log, owner = [], {}
+        who = identity.identity("", "", first.get("station", ""))
+        row.update(name_raw="", station_raw="", business=who["business"], store=who["store"], no_name=False, unlinked_pid="", placeholder=False)
     for key, source in _STATION_FIELDS:
         row[key] = first.get(source, "") if stations else ""
     if owner and not stations:   # cards made in the app or "Needs linking": show the station text they carry
@@ -1035,7 +1120,7 @@ def _row(suite, today, owner, stations, info, baseline):
     notes = " ".join((e.get("notes") or "") for e in log)
     row["phone_digits"] = phones
     row["search_text"] = " ".join(str(x) for x in (
-        row["name"], owner.get("company", ""), " ".join(s.get("station", "") for s in stations), row["station"], row["street"],
+        row["name"], row["name_raw"], row["station_raw"], row["business"], row["store"], owner.get("company", ""), " ".join(s.get("station", "") for s in stations), row["station"], row["street"],
         row["city"], row["zip"], row["email"], notes, " ".join(s.get("street", "") for s in stations))).lower()
     return row
 

@@ -105,7 +105,7 @@ def test_one_row_per_person_and_per_ownerless_station_and_blank_hidden():
     rows = desk.desk_rows(suite, TODAY)
     names = [r["name"] for r in rows]
     assert len(rows) == 6                                   # 4 people + 2 stations nobody owns
-    assert names == sorted(names, key=str.lower)
+    assert [r['owner_id'] == '' for r in rows] == [False] * 4 + [True] * 2     # cards first (made in the app: oldest first), stations after by Property ID; never alphabetical
     assert "No owner yet · Texaco Five" in names and "No owner yet · Citgo Four" in names
     assert not any(r["pids"] == ["6"] for r in rows)       # the blank numbered row is hidden
 

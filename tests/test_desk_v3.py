@@ -272,7 +272,7 @@ def old_list(app, owners):
 
 def test_the_list_shows_status_name_tries_next_then_station_and_gets_five_sevenths_of_the_width(app):
     import desk_v3
-    assert desk_v3.EMPTY_FRAME_COLUMNS == [" ", "Name", "Tries", "Next", "Station", "Flags"]
+    assert desk_v3.EMPTY_FRAME_COLUMNS == [" ", "Name", "Tries", "Next", "Store · Business", "Flags"]      # "Station" became "Store · Business" (his Excel columns)
     app.run()
     assert not app.exception, app.exception
     assert list(app.dataframe[0].value.columns) == desk_v3.EMPTY_FRAME_COLUMNS

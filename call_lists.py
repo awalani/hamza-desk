@@ -342,6 +342,8 @@ def progress(rows, listed, today):
 # ---------------------------------------------------------------- the Show menu (5.2)
 
 def show_rows(rows, show, today, prefs, frozen=None, bands=None, deal_owner_ids=(), statuses=()):
+    if show != "No owner yet":
+        rows = [r for r in rows if not r.get("placeholder")]      # a Contact Info row with only an ID and a role is not a person: only under No owner yet
     groups = classify_all(rows, today, prefs)
     if show == "Today's calls":
         return todays_calls(rows, frozen, today, prefs, bands)[0]
